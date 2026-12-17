@@ -1,4 +1,4 @@
-# Leeratelier · sandbox3 (0.34.0)
+# Leeratelier · sandbox3 (0.34.10)
 
 Deze map is gebouwd uit de bronrepo `natalia-learning-lab` met `node src/build.js --space sandbox3 dist/sandbox3`. Niet met de hand wijzigen: pas de bron aan en bouw opnieuw.
 

@@ -47,6 +47,32 @@ const rustig = matchMedia("(prefers-reduced-motion:reduce)").matches;
 const canvas = document.getElementById("c");
 const R = new THREE.WebGLRenderer({canvas, antialias: true, powerPreference: "high-performance", preserveDrawingBuffer: STIL});
 R.setPixelRatio(Math.min(devicePixelRatio || 1, 2)); R.toneMapping = THREE.NoToneMapping; R.outputColorSpace = THREE.LinearSRGBColorSpace;   // alle kleuren staan al in schermwaarden
+/* ---- kleur (R-tuin-28): een kleurbewerking op het eindbeeld, standaard aan sinds v0.34.8 (de keuze van de eigenaar), uit met #kleur=uit. Een zachte gloed rond licht,
+   iets meer verzadiging, een zachte filmische curve; op een scherm met een groot kleurbereik (Display P3) tekent het tekenvlak in P3 en mogen de kleuren
+   daar voorbij sRGB. Dolby Vision kan niet: dat is een videoformaat, en de tuin wordt live getekend. ---- */
+const KLEUR = (Q.get("kleur") == null ? "p3" : Q.get("kleur")) === "uit" ? "" : (Q.get("kleur") || "p3"), gl0 = R.getContext();   // R-tuin-29: de eigenaar koos P3; standaard aan, #kleur=uit zet hem uit
+const P3 = KLEUR === "p3" && "drawingBufferColorSpace" in gl0 && matchMedia("(color-gamut: p3)").matches;
+if (P3) gl0.drawingBufferColorSpace = "display-p3";
+let kleurRT = null, kleurScene = null, kleurCam = null;
+if (KLEUR){
+  kleurRT = new THREE.WebGLRenderTarget(2, 2, {samples: 4, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter});
+  kleurCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); kleurScene = new THREE.Scene();
+  kleurScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({uniforms: {t: {value: kleurRT.texture}, p3: {value: P3 ? 1 : 0}, sterk: {value: 1}}, depthTest: false, depthWrite: false,
+    vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }",
+    fragmentShader: `uniform sampler2D t; uniform float p3, sterk; varying vec2 vUv;
+      vec3 lin(vec3 c){ return mix(c / 12.92, pow((c + .055) / 1.055, vec3(2.4)), step(.04045, c)); }
+      vec3 enc(vec3 c){ return mix(c * 12.92, 1.055 * pow(c, vec3(1. / 2.4)) - .055, step(.0031308, c)); }
+      void main(){
+        vec3 c = lin(texture(t, vUv).rgb);
+        vec3 b = max(lin(textureLod(t, vUv, 3.).rgb) - .55, 0.) + max(lin(textureLod(t, vUv, 4.).rgb) - .5, 0.) * .8 + max(lin(textureLod(t, vUv, 5.).rgb) - .45, 0.) * .6;
+        c += b * .35 * sterk;                                                   // een zachte gloed rond licht
+        float l = dot(c, vec3(.2126, .7152, .0722)); c = mix(vec3(l), c, 1. + .10 * sterk);   // iets meer verzadiging
+        vec3 s = c * c * (3. - 2. * clamp(c, 0., 1.)); c = mix(c, s, .18 * sterk);             // een zachte filmische curve
+        if (p3 > .5){ c = mat3(.8225, .0332, .0171, .1774, .9669, .0724, 0., 0., .9108) * c;     // van sRGB naar P3: dezelfde kleur
+          float l2 = dot(c, vec3(.2290, .6917, .0793)); c = mix(vec3(l2), c, 1. + .14 * sterk); } // dan voorbij sRGB, alleen waar het scherm het kan
+        gl_FragColor = vec4(enc(clamp(c, 0., 1.)), 1.);
+      }`})));
+}
 const scene = new THREE.Scene(); scene.fog = new THREE.FogExp2(0xf3dcae, .05);
 const cam = new THREE.PerspectiveCamera(54, 1, .1, 400);
 const TL = new THREE.TextureLoader(), cache = {};
@@ -166,11 +192,21 @@ const ik = staand("@" + (ZONDER ? "uil" : avatar), 0, 0, 1.5, {buig: 0, ik: true
 const MODELLEN = {maker: "model/maker"};   // zonder extensie: eerst .glb; waar dat niet kan (de werkbank), het model als tekst (-glb.js)
 const L3 = lampen(THREE); scene.add(L3.g); const lampBasis = L3.g.children.map(l => l.color.clone());
 let ik3 = null, voorkant = 0, mixer3 = null, act3 = {}, volgKijk = 6 + Math.random() * 6, kijkt = false, keerGekeken = 0;
+// een model laden: eerst .glb; waar dat niet kan (de werkbank), het model als tekst (-glb.js)
+async function laadGlb(bron){
+  try { return await new GLTFLoader().loadAsync(bron + ".glb"); }
+  catch(e){ const {default: B64} = await import("./" + bron + "-glb.js"); const bytes = Uint8Array.from(atob(B64), c => c.charCodeAt(0)); return await new Promise((ok, mis) => new GLTFLoader().parse(bytes.buffer, "", ok, mis)); }
+}
+function klaarMaken(m){ m.traverse(o => { if (o.isMesh){ o.frustumCulled = false; const ms = Array.isArray(o.material) ? o.material : [o.material]; ms.forEach(x => { x.fog = false; toonOpMateriaal(x); }); } }); }
+function richting(m){ let v0 = 0; m.traverse(o => { if (o.isSkinnedMesh && !v0){ const B = n => o.skeleton.bones.find(b => b.name === n), Lb = B("L_Upperarm"), Rb = B("R_Upperarm");
+  if (Lb && Rb){ m.updateMatrixWorld(true); const d = Lb.getWorldPosition(new THREE.Vector3()).sub(Rb.getWorldPosition(new THREE.Vector3())); d.y = 0; const v = d.normalize().cross(new THREE.Vector3(0, 1, 0)); v0 = -Math.atan2(v.x, v.z) || 1e-6; } } }); return v0; }
+// een model op maat zetten en in een draaipunt hangen: voeten op de grond, midden boven het draaipunt, naar +z
+function opMaat(m, hoogte, draai){ const box = new THREE.Box3().setFromObject(m), s = hoogte / box.getSize(new THREE.Vector3()).y; m.scale.setScalar(s); m.rotation.y = draai;
+  const p = new THREE.Group(); box.setFromObject(m); const mid = box.getCenter(new THREE.Vector3()); m.position.set(-mid.x, -box.min.y, -mid.z); p.add(m); return p; }
 async function laadModel(){
   const bron = MODELLEN[avatar]; if (!bron) return;
   try {
-    let gl; try { gl = await new GLTFLoader().loadAsync(bron + ".glb"); }
-    catch(e){ const {default: B64} = await import("./" + bron + "-glb.js"); const bytes = Uint8Array.from(atob(B64), c => c.charCodeAt(0)); gl = await new Promise((ok, mis) => new GLTFLoader().parse(bytes.buffer, "", ok, mis)); }
+    const gl = await laadGlb(bron);
     const m = gl.scene;
     m.traverse(o => { if (o.isMesh){ o.frustumCulled = false; const ms = Array.isArray(o.material) ? o.material : [o.material]; ms.forEach(x => { x.fog = false; toonOpMateriaal(x); }); } });
     // waar kijkt ze heen: uit het skelet, zoals in de kijker en de meetbank
@@ -185,6 +221,54 @@ async function laadModel(){
     zet();
   } catch(e){ ik.visible = true; window.__modelFout = String(e); }
 }
+/* ---- personages (R-pers-4): het applaus van het trainen. Nu de eekhoorn (rekenen), naast de avatar, in verhouding: het meisje is 1,4 hoog,
+   de eekhoorn met oren 0,46 (een derde van haar; een eekhoorn als personage tot haar knie). De staart is een los model (een skelet voor twee benen
+   heeft geen staartbotten) en zwaait met een eigen, kleine beweging. Bewegingen klein: rustig staan, soms half rondkijken, soms een knikje.
+   Wanneer (R-pers-5, de eigenaar): een personage verschijnt als je zijn soort training doet of net gedaan hebt ("nu": de training van nu, anders
+   de laatste). Dan is hij je publiek. Hij verschijnt klein: in een halve seconde groeit hij van niets naar zijn maat. ---- */
+const PERSONAGES = [{id: "eekhoorn", soort: "rekenen", model: "model/eekhoorn", staart: "model/eekhoorn-staart", hoogte: .46, staartHoogte: .4, naast: [-.95, .35]}];
+const pers = [];
+async function laadPersonage(P){
+  try {
+    const gl = await laadGlb(P.model), m = gl.scene; klaarMaken(m); const piv = opMaat(m, P.hoogte, richting(m)); scene.add(piv);
+    const mix = new THREE.AnimationMixer(m), act = {}; for (const c of gl.animations) act[c.name] = mix.clipAction(c); if (act.standing_relax) act.standing_relax.play();
+    const p = {P, piv, mix, act, bezig: null, volg: 5 + Math.random() * 8, staart: null, maat: 0};
+    mix.addEventListener("finished", e => { if (p.bezig && e.action === p.bezig){ p.bezig.fadeOut(1.2); act.standing_relax.setEffectiveWeight(1); p.bezig = null; p.volg = T + 7 + Math.random() * 12; } });
+    pers.push(p); zet();
+    if (P.staart){ const gs = await laadGlb(P.staart), sm = gs.scene; klaarMaken(sm);
+      const sp = opMaat(sm, P.staartHoogte, 0), h = new THREE.Group(); h.add(sp); sp.position.set(.07, 0, 0);   // het draaipunt van de staart ligt aan de onderkant
+      h.position.set(.05, .1, -.07); piv.add(h); p.staart = h; }
+  } catch(e){ window.__persFout = String(e); }
+}
+function beweegPers(dt){
+  for (const p of pers){
+    const doel = nu === p.P.soort ? 1 : 0; p.maat = rustig || STIL ? doel : (doel > p.maat ? Math.min(doel, p.maat + dt * 2) : Math.max(doel, p.maat - dt * 2));
+    const e = p.maat * p.maat * (3 - 2 * p.maat); p.piv.scale.setScalar(Math.max(e, 1e-4)); p.piv.visible = p.maat > 0;   // klein verschijnen, klein weggaan
+    if (!p.piv.visible) continue;
+    if (p.staart) p.staart.rotation.z = Math.sin(T * 1.1 + 1) * .06 + Math.sin(T * 2.3) * .025;   // de staart deint klein na
+    if (rustig || STIL) continue;
+    if (!p.bezig && T > p.volg){ const k = Math.random() < .55 ? p.act.look_around : p.act.agree; if (k){ p.bezig = k; k.reset(); k.setLoop(THREE.LoopOnce); k.setEffectiveWeight(.5); k.fadeIn(1.2).play(); p.act.standing_relax.setEffectiveWeight(.5); } }
+    p.mix.update(dt);
+  }
+}
+/* R-tuin-26: het meisje en het personage draaien hun hoofd een beetje naar waar je wijst (muis of laatste tik); zonder wijzen kijken ze naar jou.
+   Na de beweging van het skelet, zodat het bovenop elke beweging komt. Hooguit 25 graden opzij en 10 omhoog of omlaag. */
+const _r = new THREE.Raycaster(), _v = new THREE.Vector3(), _q = new THREE.Quaternion(), _qp = new THREE.Quaternion(), _e = new THREE.Euler(0, 0, 0, "YXZ");
+function hoofdKijkt(wortel, staat){
+  if (!staat.hoofd){ wortel.traverse(o => { if (o.isBone && o.name === "Head" && !staat.hoofd) staat.hoofd = o; }); staat.yaw = 0; staat.pitch = 0; if (!staat.hoofd) return; }
+  let yaw = 0, pitch = 0;
+  if (wijs && !rustig){ _r.setFromCamera({x: wijs[0] / innerWidth * 2 - 1, y: -(wijs[1] / innerHeight * 2 - 1)}, cam);
+    const h = staat.hoofd.getWorldPosition(_v.set(0, 0, 0)), naarCam = cam.position.clone().sub(h), d = naarCam.length(), doel = _r.ray.at(d * .9, new THREE.Vector3()), naarDoel = doel.sub(h);
+    yaw = Math.atan2(naarDoel.x, naarDoel.z) - Math.atan2(naarCam.x, naarCam.z); yaw = Math.atan2(Math.sin(yaw), Math.cos(yaw));
+    pitch = Math.atan2(naarDoel.y, Math.hypot(naarDoel.x, naarDoel.z)) - Math.atan2(naarCam.y, Math.hypot(naarCam.x, naarCam.z)); }
+  staat.yaw += (Math.max(-.44, Math.min(.44, yaw)) - staat.yaw) * .08; staat.pitch += (Math.max(-.17, Math.min(.17, pitch)) - staat.pitch) * .08;
+  const b = staat.hoofd;
+  // als het skelet deze beeldje niet bewoog (stil, minder beweging), uitgaan van de stand van vóór onze draai: anders telt de draai op
+  if (staat.laatst && b.quaternion.equals(staat.laatst)) b.quaternion.copy(staat.basis); else staat.basis = b.quaternion.clone();
+  b.parent.updateMatrixWorld(true); b.parent.getWorldQuaternion(_qp); _q.copy(_qp).multiply(b.quaternion);
+  _q.premultiply(new THREE.Quaternion().setFromEuler(_e.set(-staat.pitch, staat.yaw, 0))); b.quaternion.copy(_qp.invert().multiply(_q)); staat.laatst = b.quaternion.clone();
+}
+const hoofdIk = {}, hoofdPers = new Map();
 // minimaal en alleen voor de sfeer: meestal rustig staan; soms even rondkijken, half zo sterk (de helft rondkijken, de helft rustig staan)
 function beweeg3(dt){
   if (!mixer3 || rustig || STIL) return;
@@ -268,6 +352,19 @@ canvas.addEventListener("pointerdown", ev => { geluidAan(); canvas.setPointerCap
   const mv = e => { const dx = e.clientX - x0, dy = e.clientY - y0; if (Math.abs(dx) + Math.abs(dy) > 6) sleepte = true; if (!sleepte) return; vrij = true; laatst = performance.now(); doelKijk = klem(k0 + dx / innerWidth * 1.9, -1.1, 1.1); doelLoop = klem(l0 + dy / innerHeight * 46, 0, bereik() - 6); };
   const op = e => { canvas.removeEventListener("pointermove", mv); canvas.removeEventListener("pointerup", op); canvas.removeEventListener("pointercancel", op); if (!sleepte) tik(e); };
   canvas.addEventListener("pointermove", mv); canvas.addEventListener("pointerup", op); canvas.addEventListener("pointercancel", op); });
+/* R-tuin-26: rondkijken met de muis (zonder te klikken), het kantelen van een telefoon of iPad, of waar je het laatst tikte. Binnen een kleine hoek:
+   ongeveer 15 graden opzij en 6 omhoog of omlaag (de wereld is geschilderd; verder wordt het plat). Bij minder beweging: niets. */
+const BAAN = num("baan", 1.2);   // hoe ver de camera opzij schuift bij rondkijken. Studie 15-12 (0,7 · 1,5 · 3): 0,7 subtiel, 1,5 sterk maar nog heel, 3 gaat door de bomen heen
+let mkx = 0, mky = 0, kx = 0, ky = 0, kantel0 = null, kantelt = false, wijs = null;
+const klem1 = v => Math.max(-1, Math.min(1, v));
+addEventListener("pointermove", ev => { if (rustig || ev.pointerType !== "mouse" || ev.buttons) return; mkx = klem1((ev.clientX / innerWidth - .5) * 2); mky = klem1((ev.clientY / innerHeight - .5) * 2); wijs = [ev.clientX, ev.clientY]; });
+document.addEventListener("pointerleave", () => { mkx = mky = 0; wijs = null; });
+addEventListener("deviceorientation", ev => { if (rustig || ev.gamma == null) return; kantelt = true; if (!kantel0) kantel0 = [ev.gamma, ev.beta];
+  const liggend = innerWidth > innerHeight, gx = liggend ? ev.beta - kantel0[1] : ev.gamma - kantel0[0], gy = liggend ? ev.gamma - kantel0[0] : ev.beta - kantel0[1];
+  mkx = klem1(gx / 18); mky = klem1(gy / 18); kantel0[0] += (ev.gamma - kantel0[0]) * .004; kantel0[1] += (ev.beta - kantel0[1]) * .004; });   // het nulpunt schuift langzaam mee: hoe je hem ook vasthoudt
+canvas.addEventListener("pointerdown", ev => { wijs = [ev.clientX, ev.clientY];
+  try { if (!kantelt && typeof DeviceOrientationEvent !== "undefined" && DeviceOrientationEvent.requestPermission) DeviceOrientationEvent.requestPermission().catch(() => {}); } catch(e){} });   // iPhone en iPad vragen eerst toestemming, bij je eerste tik
+window.__kijk = (x, y) => { mkx = klem1(x); mky = klem1(y); kx = mkx; ky = mky; wijs = [innerWidth * (x / 2 + .5), innerHeight * (y / 2 + .5)]; };   // voor de toetsen en de studie
 canvas.addEventListener("wheel", ev => { vrij = true; laatst = performance.now(); doelLoop = klem(doelLoop + ev.deltaY * .02, 0, bereik() - 6); doelKijk = klem(doelKijk + ev.deltaX * .002, -1.1, 1.1); }, {passive: true});
 const straal = new THREE.Raycaster(), muis = new THREE.Vector2(), vlak = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), raakP = new THREE.Vector3();
 function deGolf(x, z, kracht){ U.ring.value.set(x, z, T, kracht == null ? 1 : kracht); window.__golven = (window.__golven || 0) + 1; }
@@ -301,24 +398,34 @@ function zet(buiging){
   for (const d of dieren) d.visible = g >= d.userData.op && g > 0;
   // de avatar staat 6 voor de camera, ook als de tuin nog dicht is (les 15-12: de regel hieronder was door een commentaar ingeslikt, zodat ze op 0,0 stond)
   const z = -(Math.max(0, bereik() - 20) + 6), x = padX(z) + .6; ik.position.set(x, hoogte(x, z) - .03, z); if (!ZONDER) ik.material.uniforms.map.value = tex("@" + avatar); if (ik3) ik3.position.set(x, hoogte(x, z) - .02, z);
+  for (const p of pers){ const px = x + p.P.naast[0], pz = z + p.P.naast[1]; p.piv.position.set(px, hoogte(px, pz) - .01, pz); }
   // de avatar staat 4,5 stappen voor de camera: in de scherpe zone
   if (!vrij) doelLoop = Math.max(0, bereik() - 20); doelLoop = Math.min(doelLoop, Math.max(0, bereik() - 6));
   if (buiging) deGolf(ik.position.x, ik.position.z, 1.3);   // de buiging: alles wat groeide antwoordt in één beweging
 }
-function maat(){ const w = canvas.clientWidth, h = canvas.clientHeight; R.setSize(w, h, false); cam.aspect = w / h; cam.fov = w < h ? 54 : 46; cam.updateProjectionMatrix(); stofU.px.value = R.getPixelRatio() * Math.min(w, h) / 420; }
+function maat(){ const w = canvas.clientWidth, h = canvas.clientHeight; R.setSize(w, h, false); if (kleurRT){ const pr = R.getPixelRatio(); kleurRT.setSize(Math.round(w * pr), Math.round(h * pr)); } cam.aspect = w / h; cam.fov = w < h ? 54 : 46; cam.updateProjectionMatrix(); stofU.px.value = R.getPixelRatio() * Math.min(w, h) / 420; }
 
 let vorig = performance.now(), fps = 60, beelden = 0, plek = [], plekT = -9, binnen = false, vlaagNu = 0, vlaagMax = 0, vlaagMin = 9;
 const tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3(), midden = new THREE.Vector3();
 function lus(nu_ms){
   const dt = Math.min(.05, (nu_ms - vorig) / 1000); vorig = nu_ms; if (!rustig && !STIL) T += dt; const t = T; U.t.value = t; fps += (1 / Math.max(dt, .001) - fps) * .05; beelden++;
   if (beelden % 30 === 1) klok();
+  if (pers.length){ beweegPers(dt); for (const p of pers) p.piv.rotation.y = Math.atan2(cam.position.x - p.piv.position.x, cam.position.z - p.piv.position.z) + .25; }   // iets naar haar toe gedraaid
   if (ik3){ beweeg3(dt); ik3.rotation.y = Math.atan2(cam.position.x - ik3.position.x, cam.position.z - ik3.position.z);   // ze staat naar je toe
-    L3.g.children.forEach((l, i) => l.color.copy(lampBasis[i]).multiply(U.licht.value)); }                              // het licht van het uur kleurt haar mee
+    ik3.updateMatrixWorld(true); hoofdKijkt(ik3, hoofdIk); }
+  for (const p of pers){ if (!p.piv.visible) continue; if (!hoofdPers.has(p)) hoofdPers.set(p, {}); p.piv.updateMatrixWorld(true); hoofdKijkt(p.piv, hoofdPers.get(p)); }
+  L3.g.children.forEach((l, i) => l.color.copy(lampBasis[i]).multiply(U.licht.value));   // het licht van het uur kleurt de modellen mee
   if (vrij && nu_ms - laatst > 9000){ vrij = false; doelKijk = 0; zet(); }
   loop += (doelLoop - loop) * (vrij ? .06 : .012); kijk += (doelKijk - kijk) * .06;
   const drijf = rustig ? 0 : 1, cz = -loop + Math.sin(t * .11) * 1.2 * drijf, cx = padX(cz) + Math.sin(t * .17) * .5 * drijf;
   cam.position.set(cx, hoogte(cx, cz) + 1.25 + Math.sin(t * .8) * .035 * drijf, cz);
-  const vz = cz - 9, vx = padX(vz); cam.lookAt(vx, hoogte(vx, vz) + (cam.aspect < 1 ? 1.55 : 2.2), vz);   // staand beeld: meer tuin, minder lucht cam.rotateY(-kijk + Math.sin(t * .13) * .07 * drijf); cam.rotateZ(Math.sin(t * .21) * .006 * drijf);
+  const vz = cz - 9, vx = padX(vz); // R-tuin-26 rondkijken: de camera schuift een beetje opzij en blijft naar hetzelfde punt kijken (een kleine baan), en draait daarbij iets mee.
+  // Zo verschuiven de lagen ten opzichte van elkaar: diepte uit beweging. De geschilderde planten staan altijd naar je toe, dus ze worden nooit plat.
+  kx += (mkx - kx) * .05; ky += (mky - ky) * .05;
+  cam.position.x += kx * BAAN * drijf; cam.position.y -= ky * .18 * drijf;
+  // staand beeld: meer tuin, minder lucht (les 15-12: het commentaar hier slikte de regel met rotateY en rotateZ in, kijken en deinen deden niets)
+  cam.lookAt(vx, hoogte(vx, vz) + (cam.aspect < 1 ? 1.55 : 2.2), vz);
+  cam.rotateY(-kijk - kx * .12 * drijf + Math.sin(t * .13) * .07 * drijf); cam.rotateX(-ky * .06 * drijf); cam.rotateZ(Math.sin(t * .21) * .006 * drijf);
   lucht.position.copy(cam.position); stofU.oog.value.copy(cam.position); verte.position.set(cam.position.x, cam.position.y + 95 - 190 * .355, cam.position.z); verteU.nacht.value = nacht; if (!verteVideo && beelden % 120 === 5) speelVerte();
   vlaagNu = vlaag(cx, cz, t); vlaagMax = Math.max(vlaagMax, vlaagNu); vlaagMin = Math.min(vlaagMin, vlaagNu);
   if (!binnen && beelden > 40){ binnen = true; deGolf(cx, cz - 3, .9); }   // je komt binnen: een rimpeling loopt van jou het veld in
@@ -387,8 +494,8 @@ function lus(nu_ms){
   { const p = stofG.attributes.position; for (let i = 0; i < N; i++){ const dz = p.getZ(i) - cz; if (dz > 2) p.setZ(i, p.getZ(i) - 32); else if (dz < -30) p.setZ(i, p.getZ(i) + 32); const dx = p.getX(i) - cx; if (dx > 14) p.setX(i, p.getX(i) - 28); else if (dx < -14) p.setX(i, p.getX(i) + 28); } p.needsUpdate = true; }
   for (const b of bundels){ b.position.set(cx + b.userData.dx, 9, cz + b.userData.dz); b.material.opacity = (.085 + .05 * Math.sin(t * .3 + b.userData.fase)) * bundelK; b.material.color.copy(luchtU.zonK.value); b.rotation.y = Math.atan2(cx - b.position.x, cz - b.position.z); }
   if (AC){ const ta = AC.currentTime; gWind.gain.setTargetAtTime(.05 + vlaagNu * .42, ta, .25); gRits.gain.setTargetAtTime(Math.pow(vlaagNu, 1.6) * .16 * klem(g * 2, .15, 1), ta, .2); gKrekel.gain.setTargetAtTime(schemer * .028 * klem(g * 3, 0, 1), ta, .6); }
-  R.render(scene, cam);
-  window.__proef = {model3d: !!ik3, bewegingen3d: Object.keys(act3), keerGekeken, geluidKnop: geluidMag, zaad: ZAAD, regels: REGELS, avatarAfstand: Math.hypot(ik.position.x - cam.position.x, ik.position.z - cam.position.z), g, uur, nu, lussen, grasSpeelt, verteVideo, vellen: staanden.filter(o => o.userData.vel && o.visible !== false).length, woorden: document.body.innerText.trim().length, zichtbaar: dingen.filter(d => d.visible).length, vogelsZit: zittend, vogelsLucht: inLucht, vlinders: vlinders.filter(b => b.gr.visible).length, vooraan: dingen.filter(d => d.visible && d.material.uniforms.gloed.value > .5).length, inRust: dingen.filter(d => d.visible && d.material.uniforms.rust.value > .5).length,
+  if (kleurRT){ R.setRenderTarget(kleurRT); R.render(scene, cam); R.setRenderTarget(null); R.render(kleurScene, kleurCam); } else R.render(scene, cam);
+  window.__proef = {kleur: KLEUR, p3: P3, kijkX: +kx.toFixed(3), kijkY: +ky.toFixed(3), hoofdYaw: +((hoofdIk.yaw || 0)).toFixed(3), personages: pers.map(p => p.P.id), publiek: pers.filter(p => p.piv.visible && p.maat > .99).map(p => p.P.id), staarten: pers.filter(p => p.staart).length, model3d: !!ik3, bewegingen3d: Object.keys(act3), keerGekeken, geluidKnop: geluidMag, zaad: ZAAD, regels: REGELS, avatarAfstand: Math.hypot(ik.position.x - cam.position.x, ik.position.z - cam.position.z), g, uur, nu, lussen, grasSpeelt, verteVideo, vellen: staanden.filter(o => o.userData.vel && o.visible !== false).length, woorden: document.body.innerText.trim().length, zichtbaar: dingen.filter(d => d.visible).length, vogelsZit: zittend, vogelsLucht: inLucht, vlinders: vlinders.filter(b => b.gr.visible).length, vooraan: dingen.filter(d => d.visible && d.material.uniforms.gloed.value > .5).length, inRust: dingen.filter(d => d.visible && d.material.uniforms.rust.value > .5).length,
     vlaag: vlaagNu, vlaagBereik: vlaagMax - vlaagMin, nacht, schemer, nevel: U.nevel.value, loop, bereik: bereik(), fps: Math.round(fps), beelden, camX: cam.position.x, camZ: cam.position.z, geluid: !!AC, golven: window.__golven || 0, opkijken: window.__opkijken || 0, geland: window.__geland || 0, tjilp: window.__tjilp || 0, slapen: dieren.filter(d => d.visible && nacht > .5).length};
   requestAnimationFrame(lus);
 }
@@ -401,7 +508,7 @@ const KNOP = document.getElementById("geluid"), SVG_AAN = '<svg viewBox="0 0 24 
 try { const v = localStorage.getItem("wereld-geluid"); if (v != null) geluidMag = v === "1"; } catch(e){}   // de eigen keuze in de wereld gaat voor
 function toonKnop(){ KNOP.innerHTML = geluidMag ? SVG_AAN : SVG_UIT; KNOP.setAttribute("aria-pressed", String(geluidMag)); KNOP.setAttribute("aria-label", geluidMag ? "Geluid uit" : "Geluid aan"); }
 KNOP.addEventListener("click", () => { geluidMag = !geluidMag; try { localStorage.setItem("wereld-geluid", geluidMag ? "1" : "0"); } catch(e){} if (geluidMag){ geluidAan(); if (AC) AC.resume(); } else if (AC) AC.suspend(); toonKnop(); });
-toonKnop(); laadModel();
+toonKnop(); laadModel(); if (!ZONDER) PERSONAGES.forEach(laadPersonage);
 // het raam naar de tuin op Home (R-tuin-25): een beeld van de tuin zoals hij nu staat; de app bewaart het op het apparaat als je de tuin verlaat
 window.__opname = (breed = 480) => { try { R.render(scene, cam); const c = document.createElement("canvas"), h = Math.round(breed * canvas.height / canvas.width); c.width = breed; c.height = h;
   c.getContext("2d").drawImage(canvas, 0, 0, breed, h); return c.toDataURL("image/jpeg", .72); } catch(e){ return null; } };
