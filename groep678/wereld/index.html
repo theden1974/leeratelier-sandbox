@@ -35,6 +35,7 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block;cursor:grab}
 import * as THREE from "three";
 import {GLTFLoader} from "./lib/loaders/GLTFLoader.js";
 import {lampen, toonOpMateriaal} from "./lib/licht.js";
+import {RUIS_GLSL, MIST_GLSL} from "./lib/mist.js";
 const klem = (x, a, b) => Math.max(a, Math.min(b, x)), meng = (a, b, k) => a + (b - a) * k;
 const Q = new URLSearchParams(location.hash.slice(1) || location.search.slice(1)), BEELD = Q.get("beeld") || "../tuin/", AV = "av/";
 const num = (k, d) => { const v = parseFloat(Q.get(k)); return isFinite(v) ? v : d; };
@@ -82,13 +83,16 @@ const r = rng(ZAAD);
 
 /* ---- gedeeld tussen alle vormen: de tijd, de wind, de golf, het licht ---- */
 const WIND = new THREE.Vector2(.82, -.57).normalize();
-const U = {t: {value: 0}, windR: {value: WIND}, ring: {value: new THREE.Vector4(0, 0, -99, 0)}, licht: {value: new THREE.Color(1, 1, 1)}, nevelK: {value: new THREE.Color(1, .9, .7)}, nevel: {value: .05}, focus: {value: 7}, schaduw: {value: .3}};
+const U = {t: {value: 0}, windR: {value: WIND}, ring: {value: new THREE.Vector4(0, 0, -99, 0)}, licht: {value: new THREE.Color(1, 1, 1)}, nevelK: {value: new THREE.Color(1, .9, .7)}, nevel: {value: .05}, focus: {value: 7}, schaduw: {value: .3}, kijkP: {value: new THREE.Vector3(0, 0, 0)}, open: {value: 0}};
 const GLSL = `
-uniform float t; uniform vec2 windR; uniform vec4 ring; uniform vec3 licht; uniform vec3 nevelK; uniform float nevel; uniform float focus; uniform float schaduw;
-float hsh(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
-float ruis(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(hsh(i),hsh(i+vec2(1.,0.)),f.x), mix(hsh(i+vec2(0.,1.)),hsh(i+vec2(1.,1.)),f.x), f.y); }
+uniform float t; uniform vec2 windR; uniform vec4 ring; uniform vec3 licht; uniform vec3 nevelK; uniform float nevel; uniform float focus; uniform float schaduw; uniform vec3 kijkP; uniform float open;
+${RUIS_GLSL}${MIST_GLSL}
 float vlaag(vec2 p){ float ph = dot(p, windR)*.075 - t*.42; float band = pow(max(0., sin(ph)), 5.); return band*(.55+.45*ruis(p*.16 + t*.1)) + .13*ruis(p*.45 - t*.35*windR); }
 float wolk(vec2 p){ float n = ruis(p*.03 + t*.035*windR)*.62 + ruis(p*.085 - t*.02)*.38; return smoothstep(.44,.7,n); }
+// R-tuin-32 de mist leeft: één doorlopend veld dat met de wind meedrijft, open om haar heen, dunner waar ze heen kijkt, en bij binnenkomst gaat hij open
+float mistD(vec2 w){ float kijk = 1. - kijkP.z*exp(-dot(w - kijkP.xy, w - kijkP.xy)/70.); return nevel*mistVeld(w, t, windR)*kijk; }
+vec3 mistK(vec2 w){ return mistTint(nevelK, licht, w, t, windR); }   // de mist heeft licht en schaduw, en die drijven mee (lib/mist.js)
+float mistF(vec2 w, float vD){ float d = mistD(w); return clamp(1. - exp(-pow(d*vD, 2.)) + (1. - open)*.85*exp(-vD*.05), 0., 1.); }
 float golf(vec2 p){ float d = distance(p, ring.xy), rr = (t - ring.z)*8.; return exp(-pow((d - rr)/1.7, 2.)) * ring.w * exp(-(t - ring.z)*.5); }
 `;
 // dezelfde wind in code, voor stof, vogels en geluid
@@ -133,8 +137,27 @@ scene.add(new THREE.Mesh(gg, new THREE.ShaderMaterial({uniforms: Object.assign({
   fragmentShader: GLSL + `uniform sampler2D map; varying vec3 w; varying float vD;
   void main(){ vec2 q = vec2(w.x*.8 - w.z*.6, w.x*.6 + w.z*.8); vec3 c = mix(texture2D(map, w.xz*.085).rgb, texture2D(map, q*.031 + 3.7).rgb, .45) * vec3(.94,1.,.86) * 1.05; float v = vlaag(w.xz), gf = golf(w.xz);
     c *= licht * (1. - schaduw*wolk(w.xz)) * (1. + .34*v + .5*gf); c += vec3(.25,.3,.1)*v*.16*licht;
-    float f = 1. - exp(-pow(nevel*vD, 2.)); gl_FragColor = vec4(mix(c, nevelK, f), 1.); }`})));
+    float f = mistF(w.xz, vD); gl_FragColor = vec4(mix(c, mistK(w.xz), f), 1.); }`})));
 
+
+/* ---- R-tuin-32 mistbanken: lagen mist dwars over het pad, vast in de wereld, zodat je erdoorheen loopt. Ze drijven met de wind, scheuren open
+   en dicht, laten licht door, en wijken bij haar en waar ze heen kijkt. Hoeveel er hangt volgt de nevel die er al is. Minder beweging: ze staan stil. ---- */
+const MIST_AFSTAND = 7, MIST_AANTAL = 11, mistBanken = [];
+{ const geo = new THREE.PlaneGeometry(56, 9, 1, 1); geo.translate(0, 3.2, 0);
+  for (let i = 0; i < MIST_AANTAL; i++){ const m = new THREE.ShaderMaterial({uniforms: Object.assign({zaad: {value: 0}}, U), transparent: true, premultipliedAlpha: true, depthWrite: false, side: THREE.DoubleSide,
+      vertexShader: "varying vec2 vUv; varying vec3 w; varying float vD; void main(){ vUv = uv; vec4 p = modelMatrix * vec4(position,1.); w = p.xyz; vec4 mv = viewMatrix * p; vD = -mv.z; gl_Position = projectionMatrix * mv; }",
+      fragmentShader: GLSL + `uniform float zaad; varying vec2 vUv; varying vec3 w; varying float vD;
+      void main(){ vec2 q = vec2(w.x*.07 + zaad, vUv.y*1.6 + zaad*.37); vec2 drift = t*vec2(.12*sign(windR.x + .001), .03);
+        float n = fbm(q + drift) * .7 + fbm(q*2.4 - drift*1.8 + 3.1) * .3;
+        float a = smoothstep(.36, .78, n) * smoothstep(0., .35, vUv.y) * smoothstep(1., .45, vUv.y) * smoothstep(0., .12, vUv.x) * smoothstep(1., .88, vUv.x);
+        a *= smoothstep(2.5, 9., vD) * (1. - smoothstep(55., 95., vD));                        // dichtbij helder: ze staat erin, niet erachter
+        a *= 1. - kijkP.z*exp(-dot(w.xz - kijkP.xy, w.xz - kijkP.xy)/90.);                    // waar ze heen kijkt, wijkt de mist
+        a *= clamp(nevel*11., .25, 1.) * (.55 + .45*open);
+        float licht2 = .8 + .32*smoothstep(.45, .9, n) + .08*vUv.y;                           // de bovenkant vangt licht, de onderkant ligt in schaduw
+        gl_FragColor = vec4(nevelK*licht*licht2, 1.) * a * .8; }`});
+    const o = new THREE.Mesh(geo, m); o.renderOrder = 2; o.frustumCulled = false; scene.add(o); mistBanken.push(o); } }
+function zetMist(cz, t){ const basis = Math.floor(cz / MIST_AFSTAND) * MIST_AFSTAND;
+  mistBanken.forEach((o, i) => { const z = basis - (i + 1) * MIST_AFSTAND, x = padX(z); o.position.set(x, hoogte(x, z) - .6, z); o.rotation.y = Math.atan2(cam.position.x - x, cam.position.z - z) * .35; o.material.uniforms.zaad.value = z * .173; }); }
 
 /* ---- staande vormen die buigen: de top beweegt meer dan de voet, elk blad trilt apart ---- */
 const VORM = new THREE.PlaneGeometry(1, 1, 1, 7); VORM.translate(0, .5, 0);
@@ -150,7 +173,7 @@ void main(){ float bias = max(vD < focus ? (focus - vD)/focus*5.2 - .8 : min((vD
   if (raster.z > 1.5){ bias = min(bias, 1.4); float i0 = floor(beeld), i1 = raster.w > .5 ? mod(i0 + 1., raster.z) : min(i0 + 1., raster.z - 1.); c = mix(cel(i0, bias), cel(i1, bias), fract(beeld)); } else c = texture2D(map, vUv, bias);
   if (c.a < .04) discard;
   vec3 k = c.rgb * licht * (1. - schaduw*wolk(vW)) * (1. + gloed*.24); float door = 1. - rust*.1;   // rust: een fractie doorzichtiger, niets grijzer
-  float f = 1. - exp(-pow(nevel*vD*(1. + max(rust, 0.)*.12 + min(rust, 0.)*.9), 2.)); gl_FragColor = vec4(mix(k, nevelK*c.a, f), c.a) * door; }`;
+  float f = mistF(vW, vD*(1. + max(rust, 0.)*.12 + min(rust, 0.)*.9)); gl_FragColor = vec4(mix(k, mistK(vW)*c.a, f), c.a) * door; }`;
 const staanden = [];
 function staand(naam, x, z, h, opts){
   const m = new THREE.ShaderMaterial({uniforms: Object.assign({map: {value: tex(naam)}, fase: {value: r() * 9}, buig: {value: 1}, hoog: {value: h}, druk: {value: 0}, rust: {value: 0}, gloed: {value: 0}, beeld: {value: 0}, raster: {value: new THREE.Vector4(1, 1, 1, 0)}}, U), vertexShader: VS, fragmentShader: FS, transparent: true, premultipliedAlpha: true, depthWrite: false, side: THREE.DoubleSide});
@@ -261,7 +284,7 @@ function hoofdKijkt(wortel, staat){
     const h = staat.hoofd.getWorldPosition(_v.set(0, 0, 0)), naarCam = cam.position.clone().sub(h), d = naarCam.length(), doel = _r.ray.at(d * .9, new THREE.Vector3()), naarDoel = doel.sub(h);
     yaw = Math.atan2(naarDoel.x, naarDoel.z) - Math.atan2(naarCam.x, naarCam.z); yaw = Math.atan2(Math.sin(yaw), Math.cos(yaw));
     pitch = Math.atan2(naarDoel.y, Math.hypot(naarDoel.x, naarDoel.z)) - Math.atan2(naarCam.y, Math.hypot(naarCam.x, naarCam.z)); }
-  staat.yaw += (Math.max(-.44, Math.min(.44, yaw)) - staat.yaw) * .08; staat.pitch += (Math.max(-.17, Math.min(.17, pitch)) - staat.pitch) * .08;
+  staat.yaw += (Math.max(-.44, Math.min(.44, yaw)) - staat.yaw) * volg(.08); staat.pitch += (Math.max(-.17, Math.min(.17, pitch)) - staat.pitch) * volg(.08);
   const b = staat.hoofd;
   // als het skelet deze beeldje niet bewoog (stil, minder beweging), uitgaan van de stand van vóór onze draai: anders telt de draai op
   if (staat.laatst && b.quaternion.equals(staat.laatst)) b.quaternion.copy(staat.basis); else staat.basis = b.quaternion.clone();
@@ -364,6 +387,7 @@ addEventListener("deviceorientation", ev => { if (rustig || ev.gamma == null) re
   mkx = klem1(gx / 18); mky = klem1(gy / 18); kantel0[0] += (ev.gamma - kantel0[0]) * .004; kantel0[1] += (ev.beta - kantel0[1]) * .004; });   // het nulpunt schuift langzaam mee: hoe je hem ook vasthoudt
 canvas.addEventListener("pointerdown", ev => { wijs = [ev.clientX, ev.clientY];
   try { if (!kantelt && typeof DeviceOrientationEvent !== "undefined" && DeviceOrientationEvent.requestPermission) DeviceOrientationEvent.requestPermission().catch(() => {}); } catch(e){} });   // iPhone en iPad vragen eerst toestemming, bij je eerste tik
+window.__tijd = s => { if (!rustig && !STIL) T += s; };   // voor de metingen: de klok van de wereld vooruit zetten (headless tekent maar een paar beelden per seconde)
 window.__kijk = (x, y) => { mkx = klem1(x); mky = klem1(y); kx = mkx; ky = mky; wijs = [innerWidth * (x / 2 + .5), innerHeight * (y / 2 + .5)]; };   // voor de toetsen en de studie
 canvas.addEventListener("wheel", ev => { vrij = true; laatst = performance.now(); doelLoop = klem(doelLoop + ev.deltaY * .02, 0, bereik() - 6); doelKijk = klem(doelKijk + ev.deltaX * .002, -1.1, 1.1); }, {passive: true});
 const straal = new THREE.Raycaster(), muis = new THREE.Vector2(), vlak = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), raakP = new THREE.Vector3();
@@ -405,10 +429,15 @@ function zet(buiging){
 }
 function maat(){ const w = canvas.clientWidth, h = canvas.clientHeight; R.setSize(w, h, false); if (kleurRT){ const pr = R.getPixelRatio(); kleurRT.setSize(Math.round(w * pr), Math.round(h * pr)); } cam.aspect = w / h; cam.fov = w < h ? 54 : 46; cam.updateProjectionMatrix(); stofU.px.value = R.getPixelRatio() * Math.min(w, h) / 420; }
 
+/* R-tuin-33 beweging volgt de klok, niet het aantal beeldjes. De klok is de echte tijd (performance.now), niet de tijd die de browser
+   bij een beeldje meegeeft: die kan stilstaan of terugspringen. volg(k): het stukje van de weg naar het doel dat je in dit beeldje aflegt;
+   k is het stukje per beeldje bij 60 beelden per seconde (zoals het al was afgesteld), dus bij 30, 60 of 120 beelden per seconde dezelfde beweging. */
+let DT = 1 / 60; const volg = k => 1 - Math.pow(1 - k, DT * 60);
+const BINNEN = performance.now();   // de mist gaat open in ruim twee seconden na binnenkomst, op de klok
 let vorig = performance.now(), fps = 60, beelden = 0, plek = [], plekT = -9, binnen = false, vlaagNu = 0, vlaagMax = 0, vlaagMin = 9;
 const tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3(), midden = new THREE.Vector3();
 function lus(nu_ms){
-  const dt = Math.min(.05, (nu_ms - vorig) / 1000); vorig = nu_ms; if (!rustig && !STIL) T += dt; const t = T; U.t.value = t; fps += (1 / Math.max(dt, .001) - fps) * .05; beelden++;
+  const echt = performance.now(), dt = klem((echt - vorig) / 1000, 0, .1); vorig = echt; DT = dt; if (!rustig && !STIL) T += dt; const t = T; U.t.value = t; fps += (1 / Math.max(dt, .001) - fps) * .05; beelden++;
   if (beelden % 30 === 1) klok();
   if (pers.length){ beweegPers(dt); for (const p of pers) p.piv.rotation.y = Math.atan2(cam.position.x - p.piv.position.x, cam.position.z - p.piv.position.z) + .25; }   // iets naar haar toe gedraaid
   if (ik3){ beweeg3(dt); ik3.rotation.y = Math.atan2(cam.position.x - ik3.position.x, cam.position.z - ik3.position.z);   // ze staat naar je toe
@@ -416,28 +445,30 @@ function lus(nu_ms){
   for (const p of pers){ if (!p.piv.visible) continue; if (!hoofdPers.has(p)) hoofdPers.set(p, {}); p.piv.updateMatrixWorld(true); hoofdKijkt(p.piv, hoofdPers.get(p)); }
   L3.g.children.forEach((l, i) => l.color.copy(lampBasis[i]).multiply(U.licht.value));   // het licht van het uur kleurt de modellen mee
   if (vrij && nu_ms - laatst > 9000){ vrij = false; doelKijk = 0; zet(); }
-  loop += (doelLoop - loop) * (vrij ? .06 : .012); kijk += (doelKijk - kijk) * .06;
+  loop += (doelLoop - loop) * volg(vrij ? .06 : .012); kijk += (doelKijk - kijk) * volg(.06);
   const drijf = rustig ? 0 : 1, cz = -loop + Math.sin(t * .11) * 1.2 * drijf, cx = padX(cz) + Math.sin(t * .17) * .5 * drijf;
   cam.position.set(cx, hoogte(cx, cz) + 1.25 + Math.sin(t * .8) * .035 * drijf, cz);
   const vz = cz - 9, vx = padX(vz); // R-tuin-26 rondkijken: de camera schuift een beetje opzij en blijft naar hetzelfde punt kijken (een kleine baan), en draait daarbij iets mee.
   // Zo verschuiven de lagen ten opzichte van elkaar: diepte uit beweging. De geschilderde planten staan altijd naar je toe, dus ze worden nooit plat.
-  kx += (mkx - kx) * .05; ky += (mky - ky) * .05;
+  kx += (mkx - kx) * volg(.05); ky += (mky - ky) * volg(.05);
   cam.position.x += kx * BAAN * drijf; cam.position.y -= ky * .18 * drijf;
   // staand beeld: meer tuin, minder lucht (les 15-12: het commentaar hier slikte de regel met rotateY en rotateZ in, kijken en deinen deden niets)
   cam.lookAt(vx, hoogte(vx, vz) + (cam.aspect < 1 ? 1.55 : 2.2), vz);
   cam.rotateY(-kijk - kx * .12 * drijf + Math.sin(t * .13) * .07 * drijf); cam.rotateX(-ky * .06 * drijf); cam.rotateZ(Math.sin(t * .21) * .006 * drijf);
+  { cam.getWorldDirection(tmp); const k = Math.min(1, Math.hypot(kx, ky) * 1.6) * .55 * drijf; U.kijkP.value.set(cam.position.x + tmp.x * 13, cam.position.z + tmp.z * 13, k);
+    U.open.value = rustig || STIL ? 1 : klem((echt - BINNEN) / 2400, 0, 1); zetMist(cz, t); }   // R-tuin-32: bij binnenkomst gaat de mist open, in ruim twee seconden op de klok
   lucht.position.copy(cam.position); stofU.oog.value.copy(cam.position); verte.position.set(cam.position.x, cam.position.y + 95 - 190 * .355, cam.position.z); verteU.nacht.value = nacht; if (!verteVideo && beelden % 120 === 5) speelVerte();
   vlaagNu = vlaag(cx, cz, t); vlaagMax = Math.max(vlaagMax, vlaagNu); vlaagMin = Math.min(vlaagMin, vlaagNu);
   if (!binnen && beelden > 40){ binnen = true; deGolf(cx, cz - 3, .9); }   // je komt binnen: een rimpeling loopt van jou het veld in
-  U.focus.value += ((vrij ? REGELS.focus + 2 : REGELS.focus) - U.focus.value) * .03;
+  U.focus.value += ((vrij ? REGELS.focus + 2 : REGELS.focus) - U.focus.value) * volg(.03);
 
   // wat je nu traint staat vooraan in het licht; de rest gaat in rust
   let trek = null, trekD = 1e9;
   for (const d of dingen){ if (!d.visible) continue; const ud = d.userData, un = d.material.uniforms, dz = d.position.z - cz, dichtbij = Math.hypot(d.position.x - cx, dz);
-    const voor = nu && ud.cat === nu ? 1 : 0, rust = nu && ud.cat && ud.cat !== nu ? 1 : 0; un.gloed.value += (voor - un.gloed.value) * .04; un.rust.value += (rust - un.rust.value) * .04;
-    ud.open += ((dichtbij < 9 ? 1 : 0) - ud.open) * .05;                                         // opengaan als je dichtbij komt
+    const voor = nu && ud.cat === nu ? 1 : 0, rust = nu && ud.cat && ud.cat !== nu ? 1 : 0; un.gloed.value += (voor - un.gloed.value) * volg(.04); un.rust.value += (rust - un.rust.value) * volg(.04);
+    ud.open += ((dichtbij < 9 ? 1 : 0) - ud.open) * volg(.05);                                         // opengaan als je dichtbij komt
     const sinds = (nu_ms - ud.tik) / 1000, veer = sinds > 0 && sinds < 1.4 ? Math.sin(sinds * 15) * Math.exp(-sinds * 3.2) : 0, h = ud.h * (1 + ud.open * .1 + un.gloed.value * .16 + veer * .16);
-    if (ud.lusbloem){ if (lussen){ if (!ud.vel) zetVel(d, "bloem", false); const groei = klem((g - ud.op) / .22, 0, 1); un.beeld.value += (klem(groei * 9 + ud.open * 6 + un.gloed.value * 3, 0, 15) - un.beeld.value) * .05; } else if (ud.vel){ zetBeeld(d, ud.stappen[ud.stap]); } }
+    if (ud.lusbloem){ if (lussen){ if (!ud.vel) zetVel(d, "bloem", false); const groei = klem((g - ud.op) / .22, 0, 1); un.beeld.value += (klem(groei * 9 + ud.open * 6 + un.gloed.value * 3, 0, 15) - un.beeld.value) * volg(.05); } else if (ud.vel){ zetBeeld(d, ud.stappen[ud.stap]); } }
     const a2 = verhouding(d), h2 = ud.vel ? Math.max(h, 1.1) : h; un.hoog.value = h2; d.scale.set(h2 * a2, h2, 1); d.rotation.y = Math.atan2(cx - d.position.x, cz - d.position.z); un.druk.value *= .93;
     if (voor && dz < -3 && dz > -22 && dichtbij < trekD){ trekD = dichtbij; trek = d; } }
   if (trek) stofU.trek.value.set(trek.position.x, trek.position.y + trek.userData.h * .6, trek.position.z); else stofU.trek.value.set(ik.position.x, ik.position.y + 1.2, ik.position.z);
@@ -463,7 +494,7 @@ function lus(nu_ms){
     if (!b.gestart){ b.gestart = true; b.p.set(cx + (r() - .5) * 8, hoogte(cx, cz) + 1.2, cz - 4 - r() * 10); }
     if (b.zit > 0){ b.zit -= dt; const kl = .25 + .2 * Math.sin(t * 1.6 + b.fase); b.R1.rotation.y = -kl * 2.2; b.L1.rotation.y = kl * 2.2; if (b.bloem){ b.bloem.material.uniforms.druk.value = 1; b.p.set(b.bloem.position.x, b.bloem.position.y + b.bloem.userData.h * .82, b.bloem.position.z + .05); } if (b.zit <= 0 || vlaagNu > .75){ b.zit = 0; b.bloem = null; b.tot = t + 5 + r() * 8; } }
     else { if (!b.doel || t > b.tot){ const kand = dingen.filter(d => d.visible && d.userData.soort === "bloem" && d.userData.stap >= 2 && Math.abs(d.position.z - (cz - 8)) < 12 && Math.abs(d.position.x - cx) < 9); b.bloem = kand.length ? kand[Math.floor(r() * kand.length)] : null; b.doel = b.bloem ? tmp.set(b.bloem.position.x, b.bloem.position.y + b.bloem.userData.h * .82, b.bloem.position.z).clone() : new THREE.Vector3(cx + (r() - .5) * 10, hoogte(cx, cz) + 1 + r() * 1.5, cz - 4 - r() * 12); b.tot = t + 6 + r() * 6; }
-      tmp.copy(b.doel).sub(b.p); const af = tmp.length(); tmp.normalize().multiplyScalar(1.5); tmp.x += Math.sin(t * 5.3 + b.fase) * 1.4 + WIND.x * vlaagNu * 2.5; tmp.y += Math.sin(t * 7.1 + b.fase * 2) * 1.6; tmp.z += Math.cos(t * 4.4 + b.fase) * 1.4 + WIND.y * vlaagNu * 2.5; b.v.lerp(tmp, .08); b.p.addScaledVector(b.v, dt);
+      tmp.copy(b.doel).sub(b.p); const af = tmp.length(); tmp.normalize().multiplyScalar(1.5); tmp.x += Math.sin(t * 5.3 + b.fase) * 1.4 + WIND.x * vlaagNu * 2.5; tmp.y += Math.sin(t * 7.1 + b.fase * 2) * 1.6; tmp.z += Math.cos(t * 4.4 + b.fase) * 1.4 + WIND.y * vlaagNu * 2.5; b.v.lerp(tmp, volg(.08)); b.p.addScaledVector(b.v, dt);
       const sl = Math.sin(t * 21 + b.fase) * 1.05; b.R1.rotation.y = -(.25 + sl); b.L1.rotation.y = .25 + sl; if (af < .25 && b.bloem){ b.zit = 3 + r() * 5; b.doel = null; window.__geland = (window.__geland || 0) + 1; } else if (af < .4 && !b.bloem) b.doel = null;
       b.gr.rotation.set(-.9, Math.atan2(b.v.x, b.v.z) + Math.PI, 0); }
     b.gr.position.copy(b.p); if (b.zit > 0) b.gr.rotation.set(-1.2, b.fase, 0); }
@@ -483,7 +514,7 @@ function lus(nu_ms){
       const doel = landen ? v.doel : midden; tmp.copy(doel).sub(v.p); const af = tmp.length(); tmp.normalize().multiplyScalar(landen ? Math.min(6, 1.5 + af) : 6);
       for (const w of vogels){ if (w === v || w.staat !== "vlieg") continue; tmp2.copy(v.p).sub(w.p); const d2 = tmp2.length(); if (d2 < 1.6 && d2 > .01) tmp.addScaledVector(tmp2, (1.6 - d2) / d2 * 3); }   // niet te dicht op elkaar
       tmp.x += Math.sin(t * 1.7 + v.fase) * 1.2 + WIND.x * vlaagNu * 2; tmp.z += Math.cos(t * 1.3 + v.fase) * 1.2 + WIND.y * vlaagNu * 2; const grond = hoogte(v.p.x, v.p.z) + .6; if (v.p.y < grond && !landen) tmp.y += 4;
-      const oudeHoek = Math.atan2(v.v.x, v.v.z); v.v.lerp(tmp, landen ? .06 : .035); v.p.addScaledVector(v.v, dt); const hoek = Math.atan2(v.v.x, v.v.z); let dh = hoek - oudeHoek; if (dh > Math.PI) dh -= 6.283; if (dh < -Math.PI) dh += 6.283; v.rol += (klem(dh / Math.max(dt, .001) * .35, -1, 1) - v.rol) * .1;
+      const oudeHoek = Math.atan2(v.v.x, v.v.z); v.v.lerp(tmp, volg(landen ? .06 : .035)); v.p.addScaledVector(v.v, dt); const hoek = Math.atan2(v.v.x, v.v.z); let dh = hoek - oudeHoek; if (dh > Math.PI) dh -= 6.283; if (dh < -Math.PI) dh += 6.283; v.rol += (klem(dh / Math.max(dt, .001) * .35, -1, 1) - v.rol) * .1;
       v.vl.position.copy(v.p); v.vl.rotation.set(0, 0, 0); v.vl.lookAt(tmp2.copy(v.p).add(v.v)); v.vl.rotateY(Math.PI); v.vl.rotateZ(v.rol * .9);
       const zweeft = v.v.y < -.6 && !landen, slag = zweeft ? .12 : Math.sin(t * (landen && af < 2 ? 26 : 17) + v.fase) * .95; v.hR.rotation.z = slag; v.hL.rotation.z = slag;   // de linkervleugel is gespiegeld
       v.mats.forEach((m, i) => m.color.copy(v.kl[i]).multiply(U.licht.value));
@@ -496,7 +527,7 @@ function lus(nu_ms){
   if (AC){ const ta = AC.currentTime; gWind.gain.setTargetAtTime(.05 + vlaagNu * .42, ta, .25); gRits.gain.setTargetAtTime(Math.pow(vlaagNu, 1.6) * .16 * klem(g * 2, .15, 1), ta, .2); gKrekel.gain.setTargetAtTime(schemer * .028 * klem(g * 3, 0, 1), ta, .6); }
   if (kleurRT){ R.setRenderTarget(kleurRT); R.render(scene, cam); R.setRenderTarget(null); R.render(kleurScene, kleurCam); } else R.render(scene, cam);
   window.__proef = {kleur: KLEUR, p3: P3, kijkX: +kx.toFixed(3), kijkY: +ky.toFixed(3), hoofdYaw: +((hoofdIk.yaw || 0)).toFixed(3), personages: pers.map(p => p.P.id), publiek: pers.filter(p => p.piv.visible && p.maat > .99).map(p => p.P.id), staarten: pers.filter(p => p.staart).length, model3d: !!ik3, bewegingen3d: Object.keys(act3), keerGekeken, geluidKnop: geluidMag, zaad: ZAAD, regels: REGELS, avatarAfstand: Math.hypot(ik.position.x - cam.position.x, ik.position.z - cam.position.z), g, uur, nu, lussen, grasSpeelt, verteVideo, vellen: staanden.filter(o => o.userData.vel && o.visible !== false).length, woorden: document.body.innerText.trim().length, zichtbaar: dingen.filter(d => d.visible).length, vogelsZit: zittend, vogelsLucht: inLucht, vlinders: vlinders.filter(b => b.gr.visible).length, vooraan: dingen.filter(d => d.visible && d.material.uniforms.gloed.value > .5).length, inRust: dingen.filter(d => d.visible && d.material.uniforms.rust.value > .5).length,
-    vlaag: vlaagNu, vlaagBereik: vlaagMax - vlaagMin, nacht, schemer, nevel: U.nevel.value, loop, bereik: bereik(), fps: Math.round(fps), beelden, camX: cam.position.x, camZ: cam.position.z, geluid: !!AC, golven: window.__golven || 0, opkijken: window.__opkijken || 0, geland: window.__geland || 0, tjilp: window.__tjilp || 0, slapen: dieren.filter(d => d.visible && nacht > .5).length};
+    vlaag: vlaagNu, vlaagBereik: vlaagMax - vlaagMin, nacht, schemer, nevel: U.nevel.value, mist: {banken: mistBanken.length, open: +U.open.value.toFixed(2), kijk: +U.kijkP.value.z.toFixed(2)}, loop, bereik: bereik(), fps: Math.round(fps), beelden, camX: cam.position.x, camZ: cam.position.z, geluid: !!AC, golven: window.__golven || 0, opkijken: window.__opkijken || 0, geland: window.__geland || 0, tjilp: window.__tjilp || 0, slapen: dieren.filter(d => d.visible && nacht > .5).length};
   requestAnimationFrame(lus);
 }
 addEventListener("message", ev => { const m = ev.data || {}; if (m.bron !== "werkbank") return; let buiging = false;
