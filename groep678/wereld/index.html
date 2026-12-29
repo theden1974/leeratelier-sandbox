@@ -187,7 +187,7 @@ const SOORT = {
   plant: ["plant-0-kiem", "plant-1-spruit", "plant-2-zaailing", "plant-3-struik", "plant-4-boompje", "plant-5-boom"],
   boom: k => ["plant-1-spruit", "boom-" + k + "-struik", "boom-" + k + "-boompje", "boom-" + k + "-boom"],
   bloem: k => ["bloem-" + k + "-1-knop", "bloem-" + k + "-2-dicht", "bloem-" + k + "-3-open", "bloem-" + k + "-4-groot", "bloem-" + k + "-plant"]};
-const BOMEN = ["kers", "eik", "appel", "beuk", "magnolia", "lijsterbes", "den"], BLOEMEN = "abcdefgh".split(""), VAREN = ["tf-voor-bos-onder", "tf-voor-regen-onder", "tf-voor-water-onder"];
+const BOMEN = ["hybride-kers", "kers", "eik", "hybride-berk", "appel", "beuk", "hybride-beuk", "magnolia", "lijsterbes", "den"], BLOEMEN = "abcdefgh".split(""), VAREN = ["tf-voor-bos-onder", "tf-voor-regen-onder", "tf-voor-water-onder"];
 const CAT = {boom: "rekenen", plant: "rekenen", bloem: "taal", varen: ""};   // zoals de bestaande tuin: planten en bomen bij rekenen, bloemen bij taal, wat vliegt bij landen
 const dingen = [], dieren = [];
 // de plaatsing uit een zaadje met regels: pollen langs het pad, planten in groepjes, het pad blijft vrij
@@ -200,7 +200,7 @@ const dingen = [], dieren = [];
       const a = r() * 6.283, d = Math.sqrt(r()) * straal; let x = xc + Math.cos(a) * d; const z = zc + Math.sin(a) * d * .7;
       if (Math.abs(x - padX(z)) < 1.15) x = padX(z) + kant * (1.15 + r() * .4);
       const soort = soortPol === "bloem" && r() < .2 ? "plant" : soortPol;
-      const stappen = soort === "boom" ? SOORT.boom(BOMEN[(c + j) % 7]) : soort === "bloem" ? SOORT.bloem(BLOEMEN[(c * 3 + j) % 8]) : soort === "plant" ? SOORT.plant : [VAREN[(c + j) % 3]];
+      const stappen = soort === "boom" ? SOORT.boom(BOMEN[(c + j) % BOMEN.length]) : soort === "bloem" ? SOORT.bloem(BLOEMEN[(c * 3 + j) % 8]) : soort === "plant" ? SOORT.plant : [VAREN[(c + j) % 3]];
       const o = staand(stappen[0], x, z, 1, {buig: soort === "boom" ? .55 : soort === "bloem" ? 1.25 : .9});
       Object.assign(o.userData, {soort, cat: CAT[soort], stappen, stap: -1, u, op: i < 2 ? 0 : Math.max(.02, u * .86 - .13 + r() * .05), vol: soort === "boom" ? 5.2 + r() * 2.6 : soort === "plant" ? 2.1 + r() * 1.1 : soort === "varen" ? 1.1 : 1.15 + r() * .9, open: 0, lusbloem: soort === "bloem" && j % 3 === 0}); dingen.push(o);
     }
@@ -526,7 +526,7 @@ function lus(nu_ms){
   for (const b of bundels){ b.position.set(cx + b.userData.dx, 9, cz + b.userData.dz); b.material.opacity = (.085 + .05 * Math.sin(t * .3 + b.userData.fase)) * bundelK; b.material.color.copy(luchtU.zonK.value); b.rotation.y = Math.atan2(cx - b.position.x, cz - b.position.z); }
   if (AC){ const ta = AC.currentTime; gWind.gain.setTargetAtTime(.05 + vlaagNu * .42, ta, .25); gRits.gain.setTargetAtTime(Math.pow(vlaagNu, 1.6) * .16 * klem(g * 2, .15, 1), ta, .2); gKrekel.gain.setTargetAtTime(schemer * .028 * klem(g * 3, 0, 1), ta, .6); }
   if (kleurRT){ R.setRenderTarget(kleurRT); R.render(scene, cam); R.setRenderTarget(null); R.render(kleurScene, kleurCam); } else R.render(scene, cam);
-  window.__proef = {kleur: KLEUR, p3: P3, kijkX: +kx.toFixed(3), kijkY: +ky.toFixed(3), hoofdYaw: +((hoofdIk.yaw || 0)).toFixed(3), personages: pers.map(p => p.P.id), publiek: pers.filter(p => p.piv.visible && p.maat > .99).map(p => p.P.id), staarten: pers.filter(p => p.staart).length, model3d: !!ik3, bewegingen3d: Object.keys(act3), keerGekeken, geluidKnop: geluidMag, zaad: ZAAD, regels: REGELS, avatarAfstand: Math.hypot(ik.position.x - cam.position.x, ik.position.z - cam.position.z), g, uur, nu, lussen, grasSpeelt, verteVideo, vellen: staanden.filter(o => o.userData.vel && o.visible !== false).length, woorden: document.body.innerText.trim().length, zichtbaar: dingen.filter(d => d.visible).length, vogelsZit: zittend, vogelsLucht: inLucht, vlinders: vlinders.filter(b => b.gr.visible).length, vooraan: dingen.filter(d => d.visible && d.material.uniforms.gloed.value > .5).length, inRust: dingen.filter(d => d.visible && d.material.uniforms.rust.value > .5).length,
+  window.__proef = {bomen: dingen.filter(d => d.visible && d.userData.soort === "boom").map(d => [d.userData.stappen[3], +d.position.x.toFixed(1), +d.position.z.toFixed(1)]), kleur: KLEUR, p3: P3, kijkX: +kx.toFixed(3), kijkY: +ky.toFixed(3), hoofdYaw: +((hoofdIk.yaw || 0)).toFixed(3), personages: pers.map(p => p.P.id), publiek: pers.filter(p => p.piv.visible && p.maat > .99).map(p => p.P.id), staarten: pers.filter(p => p.staart).length, model3d: !!ik3, bewegingen3d: Object.keys(act3), keerGekeken, geluidKnop: geluidMag, zaad: ZAAD, regels: REGELS, avatarAfstand: Math.hypot(ik.position.x - cam.position.x, ik.position.z - cam.position.z), g, uur, nu, lussen, grasSpeelt, verteVideo, vellen: staanden.filter(o => o.userData.vel && o.visible !== false).length, woorden: document.body.innerText.trim().length, zichtbaar: dingen.filter(d => d.visible).length, vogelsZit: zittend, vogelsLucht: inLucht, vlinders: vlinders.filter(b => b.gr.visible).length, vooraan: dingen.filter(d => d.visible && d.material.uniforms.gloed.value > .5).length, inRust: dingen.filter(d => d.visible && d.material.uniforms.rust.value > .5).length,
     vlaag: vlaagNu, vlaagBereik: vlaagMax - vlaagMin, nacht, schemer, nevel: U.nevel.value, mist: {banken: mistBanken.length, open: +U.open.value.toFixed(2), kijk: +U.kijkP.value.z.toFixed(2)}, loop, bereik: bereik(), fps: Math.round(fps), beelden, camX: cam.position.x, camZ: cam.position.z, geluid: !!AC, golven: window.__golven || 0, opkijken: window.__opkijken || 0, geland: window.__geland || 0, tjilp: window.__tjilp || 0, slapen: dieren.filter(d => d.visible && nacht > .5).length};
   requestAnimationFrame(lus);
 }
@@ -541,8 +541,9 @@ function toonKnop(){ KNOP.innerHTML = geluidMag ? SVG_AAN : SVG_UIT; KNOP.setAtt
 KNOP.addEventListener("click", () => { geluidMag = !geluidMag; try { localStorage.setItem("wereld-geluid", geluidMag ? "1" : "0"); } catch(e){} if (geluidMag){ geluidAan(); if (AC) AC.resume(); } else if (AC) AC.suspend(); toonKnop(); });
 toonKnop(); laadModel(); if (!ZONDER) PERSONAGES.forEach(laadPersonage);
 // het raam naar de tuin op Home (R-tuin-25): een beeld van de tuin zoals hij nu staat; de app bewaart het op het apparaat als je de tuin verlaat
-window.__opname = (breed = 480) => { try { R.render(scene, cam); const c = document.createElement("canvas"), h = Math.round(breed * canvas.height / canvas.width); c.width = breed; c.height = h;
-  c.getContext("2d").drawImage(canvas, 0, 0, breed, h); return c.toDataURL("image/jpeg", .72); } catch(e){ return null; } };
+window.__opname = (breed = 480) => { const toen = uurVast; try { uurVast = 13; klok(); R.render(scene, cam);   // altijd in daglicht: het raam op Home geeft de foto het licht van het moment (R-groet)
+  const c = document.createElement("canvas"), h = Math.round(breed * canvas.height / canvas.width); c.width = breed; c.height = h;
+  c.getContext("2d").drawImage(canvas, 0, 0, breed, h); return c.toDataURL("image/jpeg", .72); } catch(e){ return null; } finally { uurVast = toen; klok(); } };
 maat(); klok(); zet(); loop = STIL ? doelLoop : Math.max(0, doelLoop - 14); requestAnimationFrame(lus);
 // voor de studiepagina: wacht tot alle beelden er zijn, laat het beeld even rusten, en geef het terug
 let geladen = false; THREE.DefaultLoadingManager.onLoad = () => { geladen = true; };

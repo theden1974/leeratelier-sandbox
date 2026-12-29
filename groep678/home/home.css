@@ -1,0 +1,1261 @@
+/* Mock-up van Home (R-achter-1), versie 33.
+   Opening: donker, de avatar leeft (knipoog) en groet. Na drie seconden, of bij een tik, vliegt de avatar naar zijn cirkel in het blok en gaat het bos open.
+   Gulden snede: de avatar loopt van 23,6% tot 61,8% van de hoogte (zelf 38,2%), de groet begint op 61,8%. Op breed begint alles op 38,2% van de breedte.
+   Home: instellingen, de dynamische training als een blok van vloeibaar glas (glas.js), de thema's en Mijn tuin, los op het bos.
+   Thema open: een tijdlijn. Donker glas over het hele scherm, al het andere weg, het blok schuift naar het midden van de hoogte, de oefeningen komen letter voor letter. Sluiten is precies dezelfde tijdlijn achteruit.
+   Een laag dieper (diep.js): de oefening wordt de kop, met jouw training en meteen daaronder wat je zelf kunt kiezen.
+   Letters en afstanden komen uit de gulden snede (13, 21, 34, 55, 89; 16 staat halverwege 13 en 21). Alle teksten komen uit de app (start.js).
+   Bestanden: home.css en home.js (het scherm), dieren.js (vlinders en vogel), sleutel.js (het bos van de site), glas.js (het blok), schijf.js (de avatar in zijn ring en de hele avatar), inst.js (instellingen). */
+@font-face {
+  font-family: G;
+  src: url(geist.woff2) format("woff2");
+  font-weight: 100 900;
+  font-display: block;
+}
+:root {
+  color-scheme: dark;
+  --h: 1vh;
+  --stil: rgba(255, 255, 255, 0.72);
+  --klein: rgba(255, 255, 255, 0.8);
+  --lees: rgba(255, 255, 255, 0.88);
+  --inkt: #171b16; /* de woorden op licht glas */
+  --inkt-lees: rgba(23, 27, 22, 0.9);
+  --inkt-klein: rgba(23, 27, 22, 0.82);
+  --av: #ff9ccd;
+  --rand: 21px;
+  --hoek: 15px; /* elke knop, ook de lijn eromheen bij het toetsenbord */
+  --s: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --tempo: 0.34s;
+  --duw: 0.5s;
+  --lees-maat: 21px;
+  --kop: 34px;
+  --thema: 21px;
+  --keus: 21px;
+  --icoon: 55px;
+  --rij: max(44px, min(55px, 6.5 * var(--h)));
+  --lucht: min(21px, 2.2 * var(--h));
+  --onder: max(calc(38.2 * var(--h) - 4 * var(--rij)), 34px); /* de thema's beginnen op 61,8% van de hoogte, ook als de browserbalken er zijn */
+  --schaduw: 0 1px 2px rgba(0, 0, 0, 0.6), 0 0 14px rgba(0, 0, 0, 0.42);
+}
+@supports (height: 1svh) {
+  :root {
+    --h: 1svh;
+  }
+}
+/* aanraken: geen donkere tikmarkering van de browser, geen dubbeltik-zoom; wat je aanraakt krijgt de avatarkleur */
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  overscroll-behavior: none;
+}
+button {
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  touch-action: manipulation;
+}
+* {
+  box-sizing: border-box;
+  min-width: 0;
+}
+html {
+  overflow-x: clip;
+}
+body {
+  margin: 0;
+  background: #1b1117;
+  color: #fff;
+  font:
+    500 16px/1.4 G,
+    system-ui,
+    sans-serif;
+  letter-spacing: -0.015em;
+  text-shadow: var(--schaduw);
+  overflow-x: clip;
+  -webkit-font-smoothing: antialiased;
+}
+button {
+  pointer-events: auto;
+  font: inherit;
+  letter-spacing: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  border-radius: var(--hoek);
+  padding: 0;
+  text-align: left;
+  text-shadow: inherit;
+  cursor: pointer;
+}
+:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 3px;
+}
+#toneel {
+  position: fixed;
+  inset: 0;
+  height: 100vh;
+  height: 100lvh;
+  overflow: hidden;
+}
+#bos {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: #6d675f url(beeld/stil-liggend.webp) center/cover;
+}
+@media (orientation: portrait) {
+  #bos {
+    background-image: url(beeld/stil-staand.webp);
+  }
+}
+#bos canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+main {
+  overflow: clip;
+  position: relative;
+  z-index: 2;
+  pointer-events: none;
+  min-height: calc(100 * var(--h));
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+}
+.in {
+  width: 100%;
+  max-width: 1440px;
+  margin: 0 auto;
+  padding-left: max(var(--rand), env(safe-area-inset-left));
+  padding-right: max(var(--rand), env(safe-area-inset-right));
+}
+/* #focus: donker glas over het hele scherm zodra een thema open is */
+#focus {
+  position: fixed;
+  z-index: 6;
+  inset: 0;
+  height: 100lvh;
+  opacity: 0;
+  pointer-events: none;
+  background: rgba(17, 15, 21, 0.58);
+  -webkit-backdrop-filter: blur(21px) saturate(1.4) brightness(0.86);
+  backdrop-filter: blur(21px) saturate(1.4) brightness(0.86);
+}
+#kopdeel {
+  position: relative;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  pointer-events: none;
+  padding-top: max(13px, env(safe-area-inset-top));
+}
+/* het donker met verloop van de website: het glas van het vlak (vorm V9: --v-glas-waas en -aanloop 110) met het donker dat daar bovenaan het beeld ligt (178 hoog, .66 naar niets) */
+#kopglas {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 89px;
+  pointer-events: none;
+  transition: opacity var(--duw);
+  background: linear-gradient(180deg, rgba(17, 19, 21, 0.66), rgba(17, 19, 21, 0.48) 50%, transparent);
+  -webkit-backdrop-filter: blur(6px) saturate(1.35) brightness(0.94);
+  backdrop-filter: blur(6px) saturate(1.35) brightness(0.94);
+  -webkit-mask-image: linear-gradient(0deg, transparent, rgba(0, 0, 0, 0.5) 40px, #000 80px);
+  mask-image: linear-gradient(0deg, transparent, rgba(0, 0, 0, 0.5) 40px, #000 80px);
+}
+/* het blok heeft een vaste plek, meteen onder de header */
+#start {
+  position: relative;
+  z-index: 2;
+  padding-top: 8px;
+  transition: opacity var(--tempo);
+}
+/* in de opening en onderweg is van het blok alleen de avatar te zien; hij staat dan voor het donker. De rest komt erachteraan */
+main.welkom #start,
+main.vliegt #start {
+  z-index: 5;
+}
+#blok .tekst {
+  transition: opacity 0.45s 0.85s;
+}
+main.welkom #blok .tekst {
+  opacity: 0;
+  transition: none;
+}
+main.welkom #blok,
+main.stil #blok {
+  background: none;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+main.stil #ikke {
+  opacity: 0;
+}
+#ikke {
+  transition: opacity 0.4s;
+}
+.vliegt #raam {
+  transition: opacity 0.45s 0.85s;
+}
+.vliegt #instel,
+.vliegt #kopglas {
+  transition: opacity 0.45s 0.6s;
+}
+.stem {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.licht {
+  color: var(--stil);
+}
+.licht,
+.vet {
+  font-weight: 600;
+  letter-spacing: -0.03em;
+}
+/* Opening: donker, avatar en begroeting op de gulden snede */
+#donker {
+  position: fixed;
+  inset: 0;
+  height: 100lvh;
+  z-index: 3;
+  opacity: 0;
+  pointer-events: none;
+  background: radial-gradient(circle at var(--ax, 40%) var(--ay, 42%), #37303b 0, #1f1b23 min(38.2vh, 61.8vw), #121014 min(80vh, 120vw));
+  transition: opacity 0.7s 0.42s; /* het bos gaat pas open als het lijf in de ring is */
+}
+main.welkom #donker {
+  opacity: 1;
+  transition: none;
+}
+#welkom {
+  --links: var(--rand);
+  position: absolute;
+  z-index: 4;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: calc(100 * var(--h));
+  transition:
+    opacity 0.3s,
+    visibility 0s 0.3s;
+  opacity: 0;
+  visibility: hidden;
+}
+#plaats {
+  position: absolute;
+  left: var(--links);
+  top: calc(8 * var(--h));
+  height: calc(53.8 * var(--h));
+  width: calc(53.8 * var(--h) * 0.5);
+}
+.groet {
+  position: absolute;
+  left: var(--links);
+  right: var(--rand);
+  top: calc(61.8 * var(--h) + 13px);
+  text-shadow: none;
+  max-width: min(100%, 17em);
+  font-size: 34px;
+  line-height: 1.15;
+}
+.groet > span {
+  display: block;
+  text-wrap: balance;
+}
+main.stil .groet {
+  opacity: 0;
+}
+#groet {
+  transition: opacity 0.4s;
+}
+main.welkom #welkom {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  cursor: pointer;
+  transition: none;
+}
+#instel,
+#raam {
+  transition: opacity var(--duw);
+}
+main.welkom #kopglas,
+main.welkom #instel,
+main.welkom #raam {
+  opacity: 0;
+  pointer-events: none;
+}
+#instel {
+  flex: none;
+  width: 55px;
+  height: 55px;
+  margin: 0 -15px 0 0;
+  display: grid;
+  place-items: center;
+}
+#instel svg {
+  width: 24px;
+  height: 24px;
+  fill: none;
+  stroke: #fff;
+  stroke-width: 2;
+  stroke-linecap: round;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.6));
+}
+/* een maat voor alle trainingen, hooguit 55: de langste past, en het kortste woord (Azië) blijft in verhouding tot de kleine header (21 x 1,618 x 1,618 = 55) */
+/* het blok: dezelfde vorm als jouw training, een maat groter. Smal: de avatar boven de woorden. Breed: ernaast */
+/* de hoek van het vlak loopt mee met de ring van de avatar: dezelfde afstand rondom, dus de straal is die van de ring plus de ruimte */
+#doos {
+  --plek: 89px;
+  --ruim: 34px;
+  --rond: calc(var(--plek) / 2 + var(--ruim));
+  position: relative;
+  isolation: isolate;
+  margin: 0;
+  width: min(100%, max(610px, min(61.8vw, 754px)));
+  font-size: inherit;
+  font-weight: 600;
+}
+#blok {
+  touch-action: pinch-zoom; /* trekken aan het glas */
+  width: 100%;
+  display: grid;
+  grid-template: "wie tekst" auto / auto minmax(0, 1fr);
+  gap: 21px;
+  align-items: center;
+  padding: var(--ruim) 34px var(--ruim) var(--ruim);
+  border-radius: var(--rond);
+  -webkit-backdrop-filter: blur(13px) saturate(1.4) brightness(0.72);
+  backdrop-filter: blur(13px) saturate(1.4) brightness(0.72);
+}
+#blok .wie {
+  grid-area: wie;
+}
+#blok .tekst {
+  grid-area: tekst;
+}
+/* met het bos erachter tekent sleutel.js het glas; dit vlak is er dan alleen voor de vinger en de woorden. De avatar ligt iets boven het glas en schuift mee met de aanwijzer */
+.vloeibaar #blok {
+  background: none;
+  box-shadow: none;
+  overflow: visible;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.vloeibaar #blok::after {
+  display: none;
+}
+@media (max-height: 600px) {
+  #start {
+    padding-top: 0;
+  }
+}
+.vloeibaar #blok .tekst {
+  transform: translate(calc(var(--kx, 0) * 3px), calc(var(--ky, 0) * 2px));
+}
+.vloeibaar #blok .wie {
+  transform: translate(calc(var(--kx, 0) * 8px), calc(var(--ky, 0) * 5px));
+}
+#thema {
+  display: block;
+  margin-bottom: min(8px, 0.9 * var(--h));
+  font-size: var(--thema);
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+  color: var(--klein);
+}
+#titel {
+  display: block;
+  transition: color var(--tempo);
+  font-size: var(--maat, 55px);
+  line-height: 1;
+  letter-spacing: -0.04em;
+}
+#titel span {
+  display: block;
+  width: fit-content;
+  white-space: nowrap;
+}
+.zin {
+  display: block;
+  margin: 13px 0 0;
+  font-weight: 500;
+  letter-spacing: -0.015em;
+  font-size: var(--lees-maat);
+  line-height: 1.35;
+  text-wrap: balance;
+  color: var(--lees);
+}
+.pijl {
+  flex: none;
+  width: 22px;
+  height: 18px;
+  stroke: var(--av);
+  fill: none;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform var(--tempo) var(--s);
+}
+button:hover > .pijl {
+  transform: translateX(5px);
+}
+
+/* letters: elke letter is een eigen blokje met een nummer (--n). Hoe ze komen en gaan staat in home.js */
+.l {
+  display: inline-block;
+  white-space: pre;
+}
+.woord {
+  display: inline-block;
+  white-space: nowrap;
+}
+@keyframes rijzen {
+  from {
+    opacity: 0;
+    transform: translateY(0.75em);
+  }
+}
+@keyframes golf {
+  40% {
+    transform: translateY(-0.24em);
+  }
+}
+.nieuw .l {
+  animation: rijzen 0.5s var(--s) calc(0.25s + var(--n) * 0.014s) both;
+}
+/* de thema's: een plusje opent, een pijl gaat ergens heen */
+#raam {
+  position: relative;
+  z-index: 7;
+  pointer-events: auto;
+  padding-bottom: max(var(--onder), env(safe-area-inset-bottom));
+}
+/* tekst ligt los op het bos: alleen een zachte schaduw onder de letters, geen donkere vlek erachter */
+h1,
+.zin,
+.kop .w::before {
+  text-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.8),
+    0 0 5px rgba(20, 10, 8, 0.6),
+    0 0 13px rgba(20, 10, 8, 0.55),
+    0 0 34px rgba(20, 10, 8, 0.6);
+}
+/* losse letters: de schaduw hangt aan het hele woord. Per letter valt hij over de letter ervoor, en dan lijkt de kleur doorzichtig */
+.l,
+.keus {
+  text-shadow: none;
+}
+.kop .w {
+  position: relative;
+}
+.kop .w::before {
+  content: attr(data-t);
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  color: transparent;
+  font-kerning: none;
+  transition: opacity 0.2s;
+}
+/* de schaduw gaat weg zodra een thema opent en komt pas terug als alle letters weer staan (klasse bezig, zie home.js) */
+.bezig .kop .w::before {
+  opacity: 0;
+}
+.gebied {
+  position: relative;
+}
+.kop {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  width: fit-content;
+  padding-right: 13px;
+  min-height: var(--rij);
+  font-size: var(--kop);
+  line-height: 1.1;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  white-space: nowrap;
+}
+.teken {
+  flex: none;
+  width: 21px;
+  height: 21px;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+.aan .teken {
+  transform: rotate(45deg);
+}
+#naam .pijl {
+  stroke: currentColor;
+}
+/* open en dicht: de tijdlijn staat in home.js */
+.open .kop,
+.open #naam {
+  pointer-events: none;
+}
+/* actief: de kop houdt de avatarkleur, vol, zolang het thema open is */
+.open .aan .kop {
+  pointer-events: auto;
+  color: var(--av);
+}
+/* aanwijzen: de avatarkleur loopt letter voor letter door de naam. Bij een kop alleen kleur; bij een oefening ook een golf */
+.kop {
+  transition: color 0.2s;
+}
+.w .l {
+  transition: color 0.2s calc(var(--n) * 0.02s);
+}
+.kop:focus-visible,
+.kop:active,
+.keus:focus-visible .w,
+.keus:active .w {
+  color: var(--av);
+}
+@media (hover: hover) {
+  .kop:hover,
+  .keus:hover .w {
+    color: var(--av);
+  }
+}
+/* de oefeningen van een thema */
+.klap {
+  position: absolute;
+  left: 0;
+  top: 100%;
+  width: max-content;
+  max-width: calc(100vw - 2 * var(--rand));
+  visibility: hidden;
+}
+.aan .klap {
+  visibility: visible;
+}
+.keus {
+  display: flex;
+  align-items: center;
+  gap: 21px;
+  min-height: var(--icoon);
+  padding: var(--lucht) 0;
+}
+.klaar .keus:focus-visible .l {
+  animation: golf 0.45s ease-in-out calc(var(--n) * 0.028s);
+}
+@media (hover: hover) {
+  .aan.klaar .keus:hover .l {
+    animation: golf 0.45s ease-in-out calc(var(--n) * 0.028s);
+  }
+}
+.keus b {
+  display: block;
+  width: fit-content;
+  font-size: var(--keus);
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.03em;
+}
+.keus small {
+  display: block;
+  margin-top: 2px;
+  font-size: 16px;
+  line-height: 1.35;
+  color: var(--lees);
+}
+.icoon {
+  position: relative;
+  flex: none;
+  width: var(--icoon);
+  height: var(--icoon);
+  filter: drop-shadow(0 3px 5px rgba(0, 0, 0, 0.45));
+}
+.icoon img {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+/* een filmpje is een raster van beelden, ruimer dan het icoon zodat de sprong erin past (het startbeeld van icoon.py: 440 van 720, vanaf 140 en 180) */
+.film {
+  position: absolute;
+  left: -31.82%;
+  top: -40.91%;
+  width: 163.64%;
+  height: 163.64%;
+  opacity: 0;
+  pointer-events: none;
+}
+.film.speelt {
+  opacity: 1;
+}
+.icoon:has(.speelt) img {
+  visibility: hidden;
+}
+/* een icoon zonder filmpje veert een keer op */
+@keyframes veer {
+  0% {
+    transform: none;
+  }
+  22% {
+    transform: translateY(3px) scale(1.06, 0.92);
+  }
+  48% {
+    transform: translateY(-9px) rotate(-7deg) scale(1.08);
+  }
+  72% {
+    transform: translateY(0) rotate(4deg) scale(1.04, 0.98);
+  }
+  100% {
+    transform: none;
+  }
+}
+.icoon img:only-child {
+  transform-origin: 50% 90%;
+}
+.keus:focus-visible img:only-child,
+.keus:active img:only-child {
+  animation: veer 0.75s var(--s);
+}
+@media (hover: hover) {
+  .keus:hover img:only-child {
+    animation: veer 0.75s var(--s);
+  }
+}
+/* een laag dieper. Drie lettermaten, dezelfde als in het menu ervoor: kop 34, wat je kiest 21, wat erbij hoort 16; de rest van het verschil is toon en ruimte.
+   Een raster van vier vakken: icoon, titel, jouw training, en de lijst. Smal staan ze onder elkaar;
+   breed staan ze op de gulden snede: 377 en 610 van de 987 px */
+#diep {
+  position: fixed;
+  z-index: 8;
+  inset: 0;
+  height: calc(100 * var(--h));
+  pointer-events: none;
+}
+.laag {
+  --plek: 63px;
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  padding-right: max(var(--rand), env(safe-area-inset-right));
+  visibility: hidden;
+}
+.laag.aan {
+  visibility: visible;
+}
+.blok {
+  flex: none;
+  width: min(610px, 100vw - 2 * max(var(--rand), env(safe-area-inset-left), env(safe-area-inset-right)));
+  display: grid;
+  grid-template: "icoon" "titel" "jouw" "lijst" / minmax(0, 1fr);
+  align-items: start;
+}
+.titel {
+  grid-area: titel;
+}
+.vlak {
+  grid-area: jouw;
+}
+.laag .w {
+  display: inline-block;
+  transform-origin: 0 0;
+}
+.laag .icoon {
+  grid-area: icoon;
+  display: block;
+  --icoon: 89px;
+  margin-bottom: 13px;
+  transform-origin: 0 0;
+}
+.terug {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding-right: 21px;
+  font-size: var(--thema);
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+  color: var(--klein);
+}
+.terugpijl {
+  width: 13px;
+  height: 21px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.naam {
+  margin: 0 0 21px;
+  font-size: var(--kop);
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+  white-space: nowrap;
+  color: var(--av);
+}
+/* een thema met maar een oefening: de kop van het thema blijft de kop, met het kruisje ernaast */
+.enkel .klap {
+  display: none;
+}
+.dicht {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  min-height: 44px;
+  font: inherit;
+  letter-spacing: inherit;
+}
+.kruis {
+  display: block;
+  transform-origin: 0 0;
+}
+.kruis .teken {
+  display: block;
+  transform: rotate(45deg);
+}
+/* links de avatar, rechts de woorden */
+.pad {
+  width: 100%;
+  min-height: 89px;
+  padding: 13px;
+  display: grid;
+  grid-template-columns: var(--plek) minmax(0, 1fr);
+  column-gap: 21px;
+  align-items: center;
+}
+.pad b {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  font-size: var(--keus);
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.03em;
+}
+.pad .w {
+  white-space: nowrap;
+}
+.pad small {
+  display: block;
+  margin-top: 2px;
+  font-size: 16px;
+  line-height: 1.35;
+  text-wrap: balance;
+  color: var(--lees);
+}
+/* jouw training is hier de ene knop met een vlak: gekleurd glas, in de donkere versie van de avatarkleur. Het glas eronder is al onscherp, dus hier geen tweede filter */
+.vlak {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  --glas: color-mix(in srgb, var(--av-diep) 76%, #110f15);
+  background: linear-gradient(100deg, color-mix(in srgb, var(--glas) 86%, transparent), color-mix(in srgb, var(--glas) 55%, transparent));
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.28);
+}
+.vlak::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(144px circle at var(--mx, 0%) var(--my, 0%), var(--av), transparent 70%);
+  opacity: 0.21;
+  transition: opacity var(--tempo);
+}
+.vlak:hover::after,
+.vlak:active::after,
+.vlak:focus-visible::after {
+  opacity: 0.34;
+}
+/* de avatar in zijn ring (schijf.js), dezelfde als bij het kiezen: een ring van wit glas, een vijfde van de straal, een kom in de kleur van de avatar, en het hoofd erbovenuit */
+.wie {
+  position: relative;
+  display: block;
+  width: var(--plek);
+  height: var(--plek);
+}
+.wie::before {
+  content: "";
+  position: absolute;
+  inset: 9%;
+  border-radius: 50%;
+  background: linear-gradient(color-mix(in srgb, var(--licht) 62%, var(--kom)), color-mix(in srgb, var(--licht) 18%, var(--kom)));
+  box-shadow: inset 0 0 0 calc(0.03 * var(--plek)) color-mix(in srgb, var(--licht) 55%, transparent);
+}
+.wie i {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.94), rgba(255, 255, 255, 0.66) 55%, rgba(255, 255, 255, 0.86));
+  -webkit-backdrop-filter: blur(5px) brightness(1.3);
+  backdrop-filter: blur(5px) brightness(1.3);
+  -webkit-mask: radial-gradient(closest-side, transparent 79%, #000 81%);
+  mask: radial-gradient(closest-side, transparent 79%, #000 81%);
+}
+/* het glas is bol: licht aan beide randen, iets helderder in het midden van de buis */
+.wie i::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, #fff 80%, transparent 86%, transparent 93%, #fff 99%);
+  opacity: 0.7;
+}
+.wie canvas {
+  position: absolute;
+  pointer-events: none;
+}
+/* --ring: hoe ver de ring en de kom er zijn (onderweg uit de opening) */
+.wie::before,
+.wie i {
+  opacity: var(--ring, 1);
+  scale: calc(1.3 - 0.3 * var(--ring, 1));
+}
+/* wat je zelf kiest. Meer dan drie: in twee kolommen */
+.lijst {
+  grid-area: lijst;
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: min(13px, 1.6 * var(--h)) 21px;
+  margin-top: min(34px, 4 * var(--h));
+}
+.kies {
+  min-height: 44px;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+}
+.kies .w {
+  transition: color 0.2s;
+}
+.kies small {
+  display: block;
+  margin-top: 1px;
+  font-size: 16px;
+  font-weight: 500;
+  color: var(--stil);
+}
+/* drie of minder zijn het hoofdvormen: even groot als jouw training, onder elkaar */
+.vormen {
+  grid-template-columns: minmax(0, 1fr);
+}
+.vormen .kies {
+  min-height: 55px;
+  font-size: var(--keus);
+  letter-spacing: -0.03em;
+}
+.vormen .kies small {
+  margin-top: 2px;
+  letter-spacing: -0.015em;
+}
+/* de tafels: negen getallen in een vierkant van drie bij drie */
+.getal {
+  grid-template-columns: repeat(3, 1fr);
+}
+.getal .kies {
+  min-height: 55px;
+  font-size: var(--keus);
+}
+.kies:focus-visible .w,
+.kies:active .w,
+.terug:active,
+#blok:active #titel,
+#blok:focus-visible #titel {
+  color: var(--av);
+}
+@media (hover: hover) {
+  .kies:hover .w,
+  .terug:hover {
+    color: var(--av);
+  }
+  .pad:hover .l {
+    animation: golf 0.45s ease-in-out calc(var(--n) * 0.028s);
+  }
+}
+/* rechtop en laag: zonder icoon, en het vlak iets lager */
+@media (max-width: 720px) and (max-height: 640px) {
+  .laag .icoon {
+    display: none;
+  }
+}
+@media (max-height: 600px) {
+  .laag {
+    --plek: 47px;
+  }
+  .naam {
+    margin-bottom: 13px;
+  }
+  .pad {
+    min-height: 55px;
+    padding: 8px 13px;
+  }
+}
+/* breed: twee kolommen op de gulden snede. Icoon naast jouw training, titel naast de lijst */
+@media (min-width: 1000px) and (min-height: 501px) {
+  .blok {
+    width: min(987px, 100vw - 2 * var(--rand));
+    grid-template: "icoon jouw" auto "titel lijst" auto / minmax(0, 1fr) minmax(0, 1.618fr);
+    gap: 21px 0;
+  }
+  .laag .icoon {
+    margin-bottom: 0;
+  }
+  .laag .lijst {
+    margin-top: 0;
+  }
+}
+/* vanaf een staande tablet: drie naast elkaar, even breed als het vlak */
+@media (min-width: 721px) and (min-height: 501px) {
+  .lijst {
+    grid-template-columns: repeat(3, auto);
+    justify-content: space-between;
+  }
+  .kies {
+    min-height: 55px;
+  }
+}
+/* de dieren wonen hier. Weg gaan ze meteen, terug komen ze pas als de tijdlijn klaar is */
+.wei {
+  transition: opacity 1.2s 0.7s;
+  position: absolute;
+  z-index: -1;
+  inset: -34px 0 0;
+  pointer-events: none;
+}
+.bezig .wei {
+  transition: opacity 0.25s;
+}
+/* het licht van het moment, per dier en niet over het hele raam */
+:root {
+  --dier: brightness(1);
+}
+[data-moment="avond"] {
+  --dier: sepia(0.22) saturate(1.15) brightness(0.96);
+}
+[data-moment="nacht"] {
+  --dier: brightness(0.56) saturate(0.75) hue-rotate(8deg);
+}
+#lucht {
+  transition: opacity var(--duw);
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+  overflow: hidden;
+}
+/* de gerenderde vlinders uit de tuin: twee vleugels die scharnieren aan het lijf */
+.vl {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  will-change: transform;
+  filter: var(--dier) drop-shadow(0 5px 4px rgba(0, 0, 0, 0.34));
+}
+.vl img {
+  position: absolute;
+  display: block;
+}
+.vl .lijf {
+  width: 13px;
+  left: -6.5px;
+  top: -17px;
+  z-index: 1;
+}
+.vl .rechts,
+.vl .links {
+  height: 40px;
+  top: -24px;
+  left: 0;
+  transform-origin: 0 60%;
+}
+.vl .links {
+  transform: scaleX(-1);
+}
+#vogel {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 96px;
+  height: 87px;
+  will-change: transform;
+  background: url(beeld/vogel-vlieg.webp) 0 0/600% auto;
+  filter: var(--dier) drop-shadow(0 7px 7px rgba(0, 0, 0, 0.34));
+}
+
+/* smal: naast de avatar is minder plek, dus de zin in de kleine maat */
+@media (max-width: 720px) {
+  #blok #thema,
+  #blok .zin {
+    font-size: 16px;
+  }
+  #blok .zin {
+    margin-top: 8px;
+  }
+}
+/* breed: avatar en woorden naast elkaar */
+@media (min-width: 721px) and (min-height: 501px) {
+  #doos {
+    --plek: 144px;
+    --ruim: 55px;
+  }
+  #blok {
+    gap: 34px;
+    padding-right: 55px;
+  }
+}
+@media (min-width: 721px) and (min-height: 501px) and (max-height: 760px) {
+  #doos {
+    --plek: 110px;
+    --ruim: 34px;
+  }
+  #blok {
+  }
+}
+@media (max-height: 700px) and (max-width: 720px),
+  (max-height: 500px) {
+  #doos {
+    --plek: 63px;
+    --ruim: 21px;
+  }
+  #blok {
+    gap: 13px;
+  }
+}
+@media (max-height: 600px) {
+  .zin {
+    margin-top: 5px;
+    font-size: 16px;
+  }
+}
+@media (min-width: 721px) {
+  #welkom {
+    --links: 38.2vw;
+  }
+  :root {
+    --rand: 55px;
+  }
+  .vl .rechts,
+  .vl .links {
+    height: 52px;
+    top: -31px;
+  }
+  .vl .lijf {
+    width: 17px;
+    left: -8.5px;
+    top: -22px;
+  }
+}
+/* liggend en breed: de vier naast elkaar, Mijn tuin op de gulden snede van de breedte */
+@media (min-width: 1000px) and (orientation: landscape) {
+  :root {
+    --onder: max(calc(38.2 * var(--h) - 55px), 264px);
+    --rij: 55px;
+  }
+  #themas {
+    display: grid;
+    grid-template-columns: minmax(0, 1.618fr) minmax(0, 1fr);
+    column-gap: 34px;
+    align-items: start;
+  }
+  #gebieden {
+    grid-area: 1/1;
+    display: flex;
+    gap: min(55px, 3.4vw);
+  }
+  #naam {
+    grid-area: 1/2;
+    width: fit-content;
+  }
+}
+/* telefoon gekanteld: de training links, de thema's rechts, op de gulden snede */
+@media (orientation: landscape) and (max-height: 500px) {
+  :root {
+    --onder: 13px;
+    --rij: 44px;
+    --lucht: 8px;
+  }
+  main {
+    grid-template: auto 1fr / 61.8% 38.2%;
+  }
+  #kopdeel {
+    grid-column: 1 / -1;
+  }
+  #start {
+    grid-area: 2/1;
+    padding-right: 21px;
+  }
+  #raam {
+    grid-area: 2/2;
+    align-self: center;
+  }
+  #themas {
+    padding-left: 0;
+  }
+  .groet {
+    font-size: 26px;
+  }
+  .laag .icoon {
+    display: none;
+  }
+  .blok {
+    width: calc(100vw - 2 * max(var(--rand), env(safe-area-inset-left), env(safe-area-inset-right)));
+    column-gap: 21px;
+    grid-template: "titel lijst" auto "jouw lijst" 1fr / minmax(0, 1fr) minmax(0, 1.618fr);
+  }
+  .laag .pad {
+    column-gap: 13px;
+  }
+  .laag .pijl {
+    display: none;
+  }
+  .laag .lijst {
+    margin-top: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* de gang naar de oefening (gang.js) */
+#gang {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+}
+#gang[hidden] {
+  display: grid;
+  visibility: hidden;
+  pointer-events: none;
+}
+#gang > * {
+  grid-area: 1/1;
+}
+.gang-vlak {
+  place-self: stretch;
+  background: color-mix(in srgb, var(--av-diep) 76%, #110f15);
+}
+.gang-wie {
+  --plek: 144px;
+}
+.gang-wie.wacht {
+  animation: adem 1.6s ease-in-out infinite;
+}
+@keyframes adem {
+  50% {
+    transform: scale(1.06);
+  }
+}
+#gang iframe {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  opacity: 0;
+}
+
+/* instellingen (inst.js): hetzelfde donkere glas als bij een open thema. De avatar pas je hier aan; hij is meteen bewaard */
+#inst {
+  position: fixed;
+  z-index: 8;
+  inset: 0;
+  height: calc(100 * var(--h));
+  display: grid;
+  place-content: center start;
+  padding: 0 max(var(--rand), env(safe-area-inset-right)) 0 max(var(--rand), env(safe-area-inset-left));
+  pointer-events: none;
+  visibility: hidden;
+}
+#inst.aan {
+  visibility: visible;
+}
+#inst .kop {
+  color: var(--av);
+}
+#inst .avs {
+  --plek: min(72px, 18.5vw);
+  display: flex;
+  gap: 13px;
+  margin: 34px 0 34px;
+}
+#inst .avs button {
+  border-radius: 50%;
+}
+#inst .avs .wie {
+  transition: scale 0.3s var(--s);
+}
+#inst .avs [aria-pressed="false"] .wie {
+  scale: 0.84;
+}
+/* gekozen: groter, en de ring in zijn eigen kleur */
+#inst .avs [aria-pressed="true"] .wie i {
+  background: var(--licht);
+}
+#inst h2 {
+  margin: 0 0 8px;
+  font-size: var(--keus);
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.03em;
+}
+#inst p {
+  margin: 0 0 5px;
+  max-width: 34em;
+  font-size: 16px;
+  line-height: 1.35;
+  color: var(--lees);
+  text-wrap: pretty;
+}
+#inst div + div h2 {
+  margin-top: 21px;
+}
+@media (min-width: 721px) and (min-height: 501px) {
+  #inst .avs {
+    --plek: 110px;
+    gap: 34px;
+    margin: 55px 0;
+  }
+}
+@media (max-height: 500px) {
+  #inst .avs {
+    --plek: 63px;
+    margin: 21px 0 13px;
+  }
+}
+/* het blok is neutraal glas: overdag licht, met donkere woorden; 's avonds en 's nachts donker, met witte. Alleen als het bos het glas tekent */
+:root:is([data-moment="ochtend"], [data-moment="middag"]) .vloeibaar #blok .tekst {
+  --klein: var(--inkt-klein);
+  --lees: var(--inkt-lees);
+  color: var(--inkt);
+}
+:root:is([data-moment="ochtend"], [data-moment="middag"]) .vloeibaar #blok :is(.tekst, .tekst *) {
+  text-shadow: none;
+}
+:root:is([data-moment="ochtend"], [data-moment="middag"]) .vloeibaar #blok:is(:active, :focus-visible) #titel {
+  color: var(--av-diep);
+}
