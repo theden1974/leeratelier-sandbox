@@ -239,6 +239,21 @@ main.welkom #donker {
   opacity: 1;
   transition: none;
 }
+/* Home zonder opening (#home, zoals terug uit een oefening): alles ligt onder het donker tot het bos er staat, en dan trekt het in een keer weg. Anders komt het glas met de avatar er als eerste doorheen (eigenaar, 30-12 20:59) */
+main.meteen #donker {
+  z-index: 9;
+  transition: opacity 0.34s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+main.meteen.stil #donker {
+  opacity: 1;
+  transition: none;
+}
+main.meteen #ikke {
+  transition: none;
+}
+main.meteen.stil ~ #lucht {
+  visibility: hidden;
+}
 #welkom {
   --links: var(--rand);
   position: absolute;
@@ -1159,10 +1174,26 @@ h1,
 }
 .gang-vlak {
   place-self: stretch;
-  background: color-mix(in srgb, var(--av-diep) 76%, #110f15);
+  background: var(--bodem, #fff); /* de grond van de oefening (gang.js) */
 }
 .gang-wie {
   --plek: 144px;
+}
+.gang-wie i::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: linear-gradient(160deg, color-mix(in srgb, var(--licht) 88%, transparent), color-mix(in srgb, color-mix(in srgb, var(--licht) 45%, var(--kom)) 78%, transparent) 55%, color-mix(in srgb, var(--licht) 80%, transparent)); /* de ring van de Home-knop (homeknop.js) */
+  background-color: #fff;
+}
+/* boven de oefening: hij vervaagt niet mee */
+.gang-wie {
+  z-index: 1;
+  pointer-events: none;
+}
+.gang-wie canvas {
+  transform-origin: 50% 86%;
 }
 .gang-wie.wacht {
   animation: adem 1.6s ease-in-out infinite;
@@ -1201,7 +1232,7 @@ h1,
   --plek: min(72px, 18.5vw);
   display: flex;
   gap: 13px;
-  margin: 34px 0 34px;
+  margin: 34px 0 0;
 }
 #inst .avs button {
   border-radius: 50%;
@@ -1224,27 +1255,27 @@ h1,
   letter-spacing: -0.03em;
 }
 #inst p {
-  margin: 0 0 5px;
+  margin: 0;
   max-width: 34em;
   font-size: 16px;
   line-height: 1.35;
   color: var(--lees);
   text-wrap: pretty;
 }
-#inst div + div h2 {
-  margin-top: 21px;
+#inst .stuk {
+  margin-top: 13px;
 }
 @media (min-width: 721px) and (min-height: 501px) {
   #inst .avs {
     --plek: 110px;
     gap: 34px;
-    margin: 55px 0;
+    margin: 55px 0 0;
   }
 }
 @media (max-height: 500px) {
   #inst .avs {
     --plek: 63px;
-    margin: 21px 0 13px;
+    margin: 21px 0 0;
   }
 }
 /* het blok is neutraal glas: overdag licht, met donkere woorden; 's avonds en 's nachts donker, met witte. Alleen als het bos het glas tekent */

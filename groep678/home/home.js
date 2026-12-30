@@ -55,7 +55,7 @@ let klaarVoorGlas = false; // pas als de stand S er is
 const gang = maakGang({ main, rustig,
   wie: () => S.wie,
   opHeen: () => { if (bos) bos.stop(); }, // achter de oefening staat het bos stil
-  opTerug: () => { if (bos) bos.start(); },
+  opTerug: () => { if (bos) bos.start(); S.stap = stapVan(TRAININGEN[S.wat]); toon(); },
   naarHome: knop => {
     if (!gekozen || !knop.closest("#diep,.gebied")) return null; // het blok en mijn tuin staan al op Home
     beurt++; diep.leeg(); const g = gekozen; stand(false); g.classList.remove("aan", "klaar"); if (enkel(g)) diep.enkel.weg(); wis(); gekozen = null; main.classList.remove("bezig");
@@ -77,7 +77,7 @@ const dagVan = d => {
 };
 let nr = 0;
 try { nr = (+localStorage.getItem("philearn-sandbox678-start-nr") || 0) + 1; localStorage.setItem("philearn-sandbox678-start-nr", nr); } catch (e) { /* dan elke keer het eerste bezoek */ }
-const meteen = location.hash.includes("home"); if (meteen) main.classList.remove("welkom"); // #home slaat de opening over
+const meteen = location.hash.includes("home"); if (meteen) { main.classList.add("meteen"); main.classList.remove("welkom"); } // #home slaat de opening over
 const vraag = new URLSearchParams(location.search), PROFIEL = "philearn-sandbox678-profiel", bewaard = () => { try { return JSON.parse(localStorage.getItem(PROFIEL))?.avatar; } catch (e) { return null; } };
 const wieVan = vraag.get("wie") || bewaard(); // de avatar kies je een keer; daarna pas je hem aan bij instellingen
 if (!wieVan && !vraag.has("wb")) location.replace("kies.html" + location.search + location.hash);
@@ -115,6 +115,11 @@ const zetTitel = () => {
 };
 const zetAvatar = () => { if (ik.getAttribute("wie") !== S.wie) ik.setAttribute("wie", S.wie); };
 const passen = () => { horizon(); zetTitel(); if (main.classList.contains("welkom")) sta(); };
+/* waar de leerling is in een training: het onderdeel dat de app nu zou geven. De zin op Home hoort daarbij. Welke vragen er komen, bepaalt de app (eigenaar, 30-12 21:19) */
+const stapVan = T => {
+  if (T.id === "tafels") return T.stappen.length - 1; // alle tafels door elkaar
+  try { const k = "philearn-sandbox678-" + T.id, d = window.__wb && vraag.has("wb") ? window.__wb.doos(vraag.get("wb"))[k] : localStorage.getItem(k); return Math.min(T.stappen.length, JSON.parse(d).stage || 1) - 1; } catch (e) { return 0; }
+};
 const toon = () => {
   const T = TRAININGEN[S.wat]; S.stap = Math.min(S.stap, T.stappen.length - 1);
   const zinnen = T.stappen[S.stap][1][S.wie];
@@ -202,11 +207,11 @@ for (const g of themas) g.firstChild.onclick = () => open ? sluiten() : openen(g
 /* ---------- een laag dieper: jouw training en wat je zelf kiest (diep.js) ---------- */
 /* de zin bij jouw training: dezelfde zinnen als op Home, van de stap die nu past */
 const jouw = id => {
-  const T = TRAININGEN.find(t => t.id === (id === "topo" ? "wereld" : id)), stap = id === "tafels" ? T.stappen.length - 1 /* alle tafels door elkaar */ : T === TRAININGEN[S.wat] ? S.stap : S.nr % T.stappen.length, z = T.stappen[stap][1][S.wie];
-  return { zin: z[S.nr % z.length], opdracht: { id: T.id, steen: T.stappen[stap][0] } }; // de zin en de oefening horen bij elkaar
+  const T = TRAININGEN.find(t => t.id === (id === "topo" ? "wereld" : id)), stap = stapVan(T), z = T.stappen[stap][1][S.wie];
+  return { zin: z[S.nr % z.length], opdracht: { id: T.id } };
 };
 const zinVan = id => jouw(id).zin;
-$("#blok").addEventListener("click", () => { const T = TRAININGEN[S.wat]; gang.open($("#blok"), { id: T.id, steen: T.stappen[S.stap][0] }, main.classList.contains("vloeibaar")); });
+$("#blok").addEventListener("click", () => { const T = TRAININGEN[S.wat]; gang.open($("#blok"), { id: T.id }, main.classList.contains("vloeibaar")); });
 tuin.onclick = () => { if (!gekozen) gang.open(tuin, { id: "tuin" }); };
 let diep = null; // pas na speel, zie onder
 for (const k of document.querySelectorAll(".keus")) k.addEventListener("click", () => { if (gekozen?.classList.contains("klaar")) { beurt++; diep.open(gekozen, k, k.dataset.id, k.dataset.naam, gekozen.firstChild.getAttribute("aria-label")); } });
@@ -258,10 +263,10 @@ addEventListener("pointermove", e => {
 
 /* ---------- begin ---------- */
 const inst = maakInst({ S, main, bos, vinger, rustig, letters, vanaf, ZACHT, TERUG, kies: wie => { S.wie = wie; if (!vraag.has("wb")) try { localStorage.setItem(PROFIEL, JSON.stringify({ avatar: wie })); } catch (e) { /* dan geldt hij alleen nu */ } toon(); } });
-window.__stel = (k, w) => { S[k] = w; if (k === "wat") S.stap = 0; toon(); }; window.__stel.T = TRAININGEN; // voor de toetsen
+window.__stel = (k, w) => { S[k] = w; if (k === "wat") S.stap = stapVan(TRAININGEN[w]); toon(); }; window.__stel.T = TRAININGEN; // voor de toetsen
 maakDieren({ raam, wei: $("#wei"), lucht: $("#lucht"), bos, rustig, verberg: () => !!gekozen || inst.open || gang.stand !== "dicht" });
 addEventListener("resize", () => { passen(); if (open) { wis(); maak(gekozen); for (const a of film) a.finish(); klaar(); diep.schik(gekozen); } });
-toon();
+S.stap = stapVan(TRAININGEN[S.wat]); toon();
 /* de drie seconden tellen pas als letter en avatar er zijn (met een grens, zodat niemand blijft hangen) */
 await Promise.race([Promise.all([document.fonts.ready, klaarVoor(S.wie, !meteen)]), new Promise(k => setTimeout(k, 2500))]);
 passen(); main.classList.remove("stil");

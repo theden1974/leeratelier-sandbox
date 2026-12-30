@@ -13,6 +13,8 @@ stijl.textContent = `
 .thuis i{position:absolute;inset:0;border-radius:50%;background:linear-gradient(160deg,color-mix(in srgb,var(--licht) 88%,transparent),color-mix(in srgb,color-mix(in srgb,var(--licht) 45%,var(--kom)) 78%,transparent) 55%,color-mix(in srgb,var(--licht) 80%,transparent));-webkit-backdrop-filter:blur(5px) brightness(1.2);backdrop-filter:blur(5px) brightness(1.2);-webkit-mask:radial-gradient(closest-side,transparent 79%,#000 81%);mask:radial-gradient(closest-side,transparent 79%,#000 81%)}
 .thuis i::after{content:"";position:absolute;inset:0;border-radius:50%;background:radial-gradient(closest-side,#fff 80%,transparent 86%,transparent 93%,#fff 99%);opacity:.55}
 .thuis canvas{position:absolute;pointer-events:none}
+.onderweg .thuis{visibility:hidden} /* de avatar is nog onderweg van of naar Home (gang.js) */
+.gang .thuisknop.thuisknop canvas{animation:none!important}
 /* los van de ondergrond, zonder schaduw (eigenaar, 28-12 22:19 en 29-12): de avatar staat iets vóór zijn ring. Ring en avatar komen elk in hun eigen maat op, en bij aanraken komt alleen hij naar voren */
 .thuis canvas{transform-origin:50% 86%;scale:1.07;transition:scale .45s cubic-bezier(.3,1.5,.5,1),translate .45s cubic-bezier(.3,1.5,.5,1)}
 .thuis i,.thuis::before{transition:scale .45s cubic-bezier(.2,.7,.2,1)}
