@@ -117,9 +117,9 @@ const GRAS = [[.13, .30, .050], [.19, .37, .055], [.09, .24, .055], [.29, .40, .
 };
 
 /* ---- de film: scherpte op de avatars, de schijven in de ruimte, en bloemen die ervoor staan ---- */
-const FILM = () => `
+const FILM = laag => `
 precision highp float;
-uniform float uP3; uniform sampler2D uBeeld, uZacht, uStraal, uGloedA, uGloedB, uAtlas${FILMS.map((_, k) => ", uFilm" + k).join("")}; uniform vec4 uFv[4], uFa[4]; uniform vec2 uMaat; uniform float uT, uBelicht, uVol, uGloed;
+uniform float uP3; uniform sampler2D uBeeld, uZacht, uStraal, uGloedA, uGloedB, uBos, uVoor, uAtlas${FILMS.map((_, k) => ", uFilm" + k).join("")}; uniform vec4 uFv[4], uFa[4]; uniform vec2 uMaat; uniform float uT, uBelicht, uVol, uGloed;
 uniform vec3 uLift, uMaal, uZonN; uniform vec2 uZonS;
 uniform vec4 uS[4], uSk[4], uSl[4], uSd[4], uSb[4], uOgen[8], uHm[4], uMd[8], uGez[4], uGolf, uLicht[5]; uniform vec3 uAv; uniform float uLaag[4], uLod[4], uSluiter, uPx, uScherp, uKern;
 ${STUK.RUIS}
@@ -137,15 +137,19 @@ vec3 toon(vec3 c, vec2 uv){                                                // va
   c = c * uMaal + uLift * (1.0 - c); c = pow(max(c, 0.0), vec3(1.0 / 2.2)); return mix(c, c * c * (3.0 - 2.0 * c), 0.16);
 }
 float vaag(float a){ if (a > 150.0) return 1.2 * uPx; float k = 1.0 / max(a, 0.3) - 1.0 / uScherp; return min(k < 0.0 ? -k * 17.0 : k * 24.0, 13.0) * uPx; } // hoe ver uit de scherpte, in beeldpunten
-// scherptediepte: elk punt dat onscherp is spreidt zich over zijn buren. voor: het deel dat dichterbij staat dan de schijf
-vec3 scherpte(vec2 uv, float ver, out vec3 voorK, out float voor){
+// de bloemen die dichterbij staan dan de schijf: een eigen, gelijke spreiding, met alleen de kleur van de bloem zelf. voor: hoeveel ervan
+void ervoor(vec2 uv, float ver, out vec3 voorK, out float voor){
+  vec4 s = texture2D(uBeeld, uv); float cv = max(vaag(ver * 0.7), 1.5), vt = s.a < ver ? 1.0 : 0.0, va = 1.0; vec3 vk = min(s.rgb, 9.0) * vt;
+  for (int i = 0; i < 20; i++) { float r = sqrt((float(i) + 0.7) / 20.0) * cv, h = float(i) * 2.39996 + 1.0; vec4 p = texture2D(uBeeld, uv + vec2(cos(h), sin(h)) * r / uMaat); va += 1.0; if (p.a < ver) { vk += min(p.rgb, 9.0); vt += 1.0; } }
+  voor = smoothstep(0.08, 0.92, vt / va); voorK = vk / max(vt, 1e-3);
+}
+// scherptediepte: elk punt dat onscherp is spreidt zich over zijn buren
+vec3 scherpte(vec2 uv){
   vec4 s = texture2D(uBeeld, uv); float c0 = vaag(s.a), t = 1.0 / (1.0 + c0 * c0 * 0.045), R = 13.0 * uPx; vec3 kl = min(s.rgb, 9.0), a = kl * t;
-  float cv = max(vaag(ver * 0.7), 1.5), vt = s.a < ver ? 1.0 : 0.0, va = 1.0; vec3 vk = kl * vt;   // vooraan: een eigen, gelijke spreiding, met alleen de kleur van de bloem zelf
-  if (ver > 0.0) for (int i = 0; i < 20; i++) { float r = sqrt((float(i) + 0.7) / 20.0) * cv, h = float(i) * 2.39996 + 1.0; vec4 p = texture2D(uBeeld, uv + vec2(cos(h), sin(h)) * r / uMaat); va += 1.0; if (p.a < ver) { vk += min(p.rgb, 9.0); vt += 1.0; } }
   for (int i = 0; i < 40; i++) { float r = sqrt((float(i) + 0.5) / 40.0) * R, h = float(i) * 2.39996; vec2 q = uv + vec2(cos(h), sin(h)) * r / uMaat; vec4 p = texture2D(uBeeld, q);
     float c = vaag(p.a); if (p.a > s.a) c = min(c, c0 * 1.5); float w = clamp(c - r + 1.0, 0.0, 1.0) / (1.0 + c * c * 0.045); if (w <= 0.0) continue;
     a += mix(min(p.rgb, 9.0), min(texture2D(uZacht, q).rgb, 9.0), smoothstep(4.0, 10.0, c / uPx) * 0.6) * w; t += w; }
-  voor = smoothstep(0.08, 0.92, vt / va); voorK = vk / max(vt, 1e-3); return a / t;
+  return a / t;
 }
 vec4 lees(int i, vec2 p){                                                  // het beeld van de avatar; p van 0 tot 1, van onder
   vec4 b = uSb[i], fi = vec4(0.0); float mate = 0.0;
@@ -186,15 +190,24 @@ vec3 schijf(int wie, vec3 c, vec2 uv, vec2 f){
   d = mix(d, screen(av.rgb, mix(uZonN, vec3(1.0), 0.3) * rl * 0.45), av.a);
   return mix(c, d, D.w);
 }
+${{
+  /* drie lagen: het bos met zijn scherptediepte, de bloemen die voor een avatar staan, en dan de avatars op de scherpte van het scherm */
+  bos: "#define BOS", voor: "#define VOOR", net: "" }[laag]}
 void main(){
   vec2 uv = vUv, f = vUv * uMaat;
   { vec2 g = (f - uGolf.xy) / uPx; float gl = length(g), w = gl - uGolf.z * 520.0; uv += g / max(gl, 1.0) * sin(w * 0.05) * exp(-w * w / 3025.0) * uGolf.w * 11.0 * uPx / uMaat; }
   int ver = -1, na = -1; float dv = -1.0, dn = 1e5;                          // hooguit twee schijven raken hetzelfde punt: eerst de verste, dan de dichtste
   for (int i = 0; i < 4; i++) { vec2 q = (f - uS[i].xy) / uS[i].z; if (uSd[i].w < 0.01 || (dot(q, q) > 1.30 && (abs(q.x) > 1.2 || q.y < 0.0 || q.y > 1.8))) continue; float m = uS[i].w; if (m > dv) { dv = m; ver = i; } if (m < dn) { dn = m; na = i; } }
-  vec3 voorK; float voor; vec3 c = toon(scherpte(uv, na < 0 ? 0.0 : dn, voorK, voor), uv);
-  if (na >= 0) { if (ver != na) c = schijf(ver, c, uv, f); c = schijf(na, c, uv, f); if (voor > 0.0) c = mix(c, toon(voorK, uv), voor); }  // en dan de bloemen die er echt voor staan
+#ifdef BOS
+  gl_FragColor = vec4(toon(scherpte(uv), uv), 1.0);
+#elif defined(VOOR)
+  if (na < 0) { gl_FragColor = vec4(0.0); return; } vec3 voorK; float voor; ervoor(uv, dn, voorK, voor); gl_FragColor = vec4(toon(voorK, uv), voor);
+#else
+  vec3 c = texture2D(uBos, uv).rgb; vec4 bl = texture2D(uVoor, uv);
+  if (na >= 0) { if (ver != na) c = schijf(ver, c, uv, f); c = schijf(na, c, uv, f); c = mix(c, bl.rgb, bl.a); }  // en dan de bloemen die er echt voor staan
   if (uP3 > 0.5) c = senc(clamp(mat3(0.8225, 0.0332, 0.0171, 0.1774, 0.9669, 0.0724, 0.0, 0.0, 0.9108) * slin(clamp(c, 0.0, 1.0)), 0.0, 1.0));
   c += (h21(gl_FragCoord.xy) - 0.5) / 255.0; gl_FragColor = vec4(c, 1.0);
+#endif
 }`;
 
 /* ---- elk beeld ---- */
@@ -237,13 +250,15 @@ function film(u, doek, W, H, cam) {
   });
   return true;
 }
+/* van de scherpte van het bos naar die van het scherm: alle maten in beeldpunten k keer zo groot. Elk beeld zet film() ze opnieuw */
+function schaal(u, k) { for (const v of u.uS.value) { v.x *= k; v.y *= k; v.z *= k; } u.uPx.value *= k; u.uGolf.value.x *= k; u.uGolf.value.y *= k; u.uLod.value = u.uLod.value.map(l => l - Math.log2(k)); }
 const uur = ["ochtend", "middag", "avond", "nacht"].find(m => location.hash.includes(m)), plaat = async src => { const t = await new THREE.TextureLoader().loadAsync(src); t.colorSpace = THREE.NoColorSpace; return t; };
 let bos = null;
 if (maakBos) try {
   const atlas = await plaat("beeld/avatars-groot.webp"); rust = new THREE.PerspectiveCamera(50, 1, .1, 220);
   const nul = v => ({ value: v }), G = A.map(gezichtVan); U = { uS: rij(4, v4), uSk: rij(4, v4), uSl: rij(4, v4), uSd: rij(4, v4), uSb: rij(4, v4), uLicht: rij(5, v4), uGolf: nul(new THREE.Vector4(0, 0, 9, 0)), uAv: nul(new THREE.Vector3(1, .93, .8)), uLaag: nul(A.map(a => a.laag)), uLod: nul([0, 0, 0, 0]), uOgen: nul(G.flatMap(g => g.ogen.map(o => new THREE.Vector4(...o)))), uHm: nul(G.map(g => new THREE.Vector4(...g.hel, ...g.wang))), uMd: nul(G.flatMap(g => g.mond.map(m => new THREE.Vector4(...m, 0)))), uGez: rij(4, v4), uPx: nul(1), uSluiter: nul(.9), uScherp: nul(2.2), uAtlas: nul(atlas), uFv: nul(A.map(a => new THREE.Vector4(...(a.film?.dicht.vak || [0, 0, 1, 1])))), uFa: nul(A.map(() => new THREE.Vector4(1, 1, 0, 0))), ...Object.fromEntries(FILMS.map((_, k) => ["uFilm" + k, nul(atlas)])) };
   if (!rustig) FILMS.forEach((n, k) => plaat(A[n].film.dicht.src).then(t => { U["uFilm" + k].value = t; A[n].speelt = true; }, () => {})); // de filmpjes komen erachteraan
-  bos = maakBos($("#bos"), { kleur: true, plek: { ...PLEK, film: FILM(), uniforms: U }, glas: film, vast: mee.has("vast"), ...(uur && { moment: uur }) });
+  bos = maakBos($("#bos"), { kleur: true, plek: { ...PLEK, film: { bos: FILM("bos"), voor: FILM("voor"), net: FILM("net") }, schaal, uniforms: U }, glas: film, vast: mee.has("vast"), ...(uur && { moment: uur }) });
 } catch (e) { console.warn("bos", e); }
 window.__bos = bos; window.__av = A;
 if (bos) { document.body.classList.add("vloeibaar"); bos.start(); } else { const lus = nu => { stap(nu); for (const a of A) { zet(a, a.x0 + (innerWidth / 2 - a.x0) * a.open, a.y0 + a.zweef * 6 + (innerHeight / 2 - a.y0) * a.open, 1 + a.n * .06 - a.p * .05 + a.open * 6); a.e.style.opacity = 1 - a.weg; } requestAnimationFrame(lus); }; requestAnimationFrame(lus); }

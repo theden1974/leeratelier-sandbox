@@ -1,7 +1,8 @@
 /* De gang van Home naar de oefening en terug. Een regel voor elke knop: wat je aantikt groeit uit tot de oefening zelf, in de kleur van die oefening. Er is een avatar: hij gaat in een beweging van de knop
    naar zijn plek linksboven, en daar neemt de Home-knop van de app hem over, in dezelfde houding (eigenaar, 30-12 22:18; daarvoor stond hij onderweg stil in het midden, met een tweede linksboven).
    Het blok op Home groeit als glas in het bos (glas.js), de andere knoppen als een vlak. Terug is dezelfde tijdlijn, achteruit.
-   De oefening is de echte app (uit/app, zie app.sh). Hij wordt na de opening alvast geladen. */
+   Er is geen scherm tussen Home en de vraag (eigenaar, 31-12 15:43 en 15:57): de vraag wordt achter Home klaargezet. Zolang dat duurt blijft Home staan en licht de knop op; pas daarna groeit hij open, met de vraag erin.
+   De oefening is de echte app (uit/app, zie app.sh). Hij wordt tijdens de opening alvast geladen. */
 const DUUR = 760, SCHUIF = "cubic-bezier(.6,0,.15,1)", ZACHT = "cubic-bezier(.2,.7,.2,1)", TERUG = 1.25;
 /* de grond van elke oefening, zodat het vlak al de kleur heeft van wat erin komt */
 const BODEM = { tafels: "#2f452e", tuin: "#2b3741" }, ZEE = "#9ec4b4", LANDEN = ["europa", "azie", "afrika", "noord-amerika", "zuid-amerika", "oceanie", "wereld"], bodem = id => BODEM[id] || (LANDEN.includes(id) ? ZEE : "#fff");
@@ -30,6 +31,8 @@ export function maakGang({ main, rustig, wie, opHeen, opTerug, naarHome }) {
   /* de houding gaat mee van het ene raam naar het andere; elk raam heeft zijn eigen klok */
   const overnemen = a => { const kop = thuis()?.querySelector(".thuis"); if (!kop?.beeld) return; const [uit, erin] = a ? [ik, kop] : [kop, ik], d = (a ? 1 : -1) * (performance.timeOrigin - raam.contentWindow.performance.timeOrigin); erin.f = uit.f; erin.t0 = uit.t0 + d; erin.k0 = uit.k0 + d; erin.klaar = false; erin.beeld((a ? raam.contentWindow : window).performance.now()); };
   const toonThuis = aan => { try { raam.contentDocument.documentElement.classList.toggle("onderweg", !aan); } catch (e) { /* dan staat hij er gewoon */ } };
+  /* van de knop naar het hele scherm */
+  const groei = knop => { const r = knop.getBoundingClientRect(); return [{ clipPath: `inset(${r.top}px ${doos.clientWidth - r.right}px ${doos.clientHeight - r.bottom}px ${r.left}px round ${getComputedStyle(knop).borderTopLeftRadius})` }, { clipPath: "inset(0px 0px 0px 0px round 0px)" }]; };
   const tijdlijn = (knop, glas, id) => {
     const lijst = [], zet = (e, beelden, begin, lang, easing = ZACHT, pseudoElement) => lijst.push([e, beelden, begin, lang, easing, pseudoElement]);
     const r = knop.getBoundingClientRect(), k = doos.getBoundingClientRect(), W = k.width, H = k.height;
@@ -39,7 +42,7 @@ export function maakGang({ main, rustig, wie, opHeen, opTerug, naarHome }) {
       for (const e of [document.querySelector("#raam"), document.querySelector("#kopdeel"), document.querySelector("#lucht")]) zet(e, [{ opacity: 1 }, { opacity: 0 }], 0, 240, "ease-out");
     } else {
       zet(vlak, [{ opacity: 0 }, { opacity: 1 }], 0, 160, "ease-out");
-      zet(vlak, [{ clipPath: `inset(${r.top}px ${W - r.right}px ${H - r.bottom}px ${r.left}px round ${getComputedStyle(knop).borderTopLeftRadius})` }, { clipPath: "inset(0px 0px 0px 0px round 0px)" }], 60, 600, SCHUIF);
+      zet(vlak, groei(knop), 60, 600, SCHUIF);
     }
     const bron = knop.querySelector(".wie"), b = bron && bron.getBoundingClientRect(), s = b ? b.width / 144 : 0;
     const eind = naar(doel(id));
@@ -50,16 +53,30 @@ export function maakGang({ main, rustig, wie, opHeen, opTerug, naarHome }) {
     return lijst.map(([e, beelden, begin, lang, easing, pseudoElement]) => e.animate(beelden, { ...(rustig ? { duration: 1, fill: "both" } : { delay: begin, duration: lang, endDelay: DUUR - begin - lang, easing, fill: "both" }), ...(pseudoElement && { pseudoElement }) }));
   };
   const af = () => Promise.all(film.map(a => a.finished)).catch(() => {});
+  const na = ms => new Promise(k => setTimeout(k, ms));
+  /* staat er iets om te zien? Bij Landen ook de kaart zelf, bij de tuin de tuin. Met een grens van 12 seconden: dan toch open */
+  const staatEr = async id => {
+    const w = raam.contentWindow, er = () => { const d = w.document; if (id === "tuin") { const f = d.querySelector(".pl-wereld iframe"); return !f || f.contentWindow?.__staat?.(); } return w.PL._item && (!d.querySelector(".eu-stage") || d.querySelector(".eu-water.in") || d.querySelector(".eu-stage.in:not(.water)")); };
+    for (let i = 0; i < 400 && !er(); i++) await na(30);
+    await Promise.race([new Promise(k => requestAnimationFrame(() => requestAnimationFrame(k))), na(120)]);
+  };
+  /* de vraag klaarzetten achter Home. Lukt het niet, dan is er niets gebeurd: Home staat er nog en je kunt opnieuw tikken */
+  async function klaarzetten(knop, opdracht) {
+    const licht = setTimeout(() => knop.classList.add("laadt"), 140);
+    try { await Promise.race([laad(), na(25000).then(() => { throw new Error("de app laadt niet"); })]); toonThuis(false); const wat = await raam.contentWindow.__start(opdracht); await staatEr(opdracht.id); return [wat]; }
+    catch (e) { console.warn("gang", e); geladen = null; toonThuis(true); return null; }
+    finally { clearTimeout(licht); knop.classList.remove("laadt"); }
+  }
   async function open(knop, opdracht, glas = false) {
     if (stand !== "dicht") return;
-    stand = "heen"; van = { knop, glas, id: opdracht.id }; doos.style.setProperty("--bodem", bodem(opdracht.id)); main.inert = true; main.classList.add("weg");
-    const er = laad(); ik.setAttribute("wie", wie()); { const b = knop.querySelector(".wie"); if (b) ik.neem(b); } // dezelfde houding: je ziet geen wissel
-    ik.style.visibility = ""; doos.hidden = false; film = tijdlijn(knop, glas, opdracht.id); await af();
-    opHeen(); ik.classList.add("wacht"); // laadt de app nog, dan ademt de avatar op zijn plek
-    await er; toonThuis(false); const wat = await raam.contentWindow.__start(opdracht); ik.classList.remove("wacht"); await new Promise(requestAnimationFrame);
-    { const p = naar(doel(opdracht.id)); if (getComputedStyle(ik).transform !== new DOMMatrix(p).toString()) film.push(ik.animate([{ transform: p }], { duration: rustig ? 1 : 160, easing: ZACHT, fill: "forwards" })); } // staat de knop toch net ergens anders
-    doos.dataset.wat = wat || ""; raam.inert = false;
-    await raam.animate([{ opacity: 0 }, { opacity: 1 }], { duration: rustig ? 1 : 300, easing: "ease-out", fill: "forwards" }).finished;
+    stand = "heen"; van = { knop, glas, id: opdracht.id }; doos.style.setProperty("--bodem", bodem(opdracht.id)); main.inert = true;
+    const klaar_ = await klaarzetten(knop, opdracht); if (!klaar_) { stand = "dicht"; van = null; main.inert = false; return; }
+    main.classList.add("weg"); ik.setAttribute("wie", wie()); { const b = knop.querySelector(".wie"); if (b) ik.neem(b); } // dezelfde houding: je ziet geen wissel
+    ik.style.visibility = ""; doos.hidden = false; film = tijdlijn(knop, glas, opdracht.id); doos.dataset.wat = klaar_[0] || "";
+    /* de vraag komt mee met het openen, en blijft binnen het vlak dat groeit */
+    const erin = [raam.animate([{ opacity: 0 }, { opacity: 1 }], { delay: rustig ? 0 : glas ? 420 : 200, duration: rustig ? 1 : 320, easing: "ease-out", fill: "both" })];
+    if (!glas && !rustig) erin.push(raam.animate(groei(knop), { delay: 60, duration: 600, easing: SCHUIF, fill: "backwards" }));
+    await Promise.all([af(), ...erin.map(a => a.finished)]); opHeen(); raam.inert = false; raam.contentWindow.PL._zichtbaar?.();
     overnemen(true); toonThuis(true); ik.style.visibility = "hidden";
     raam.focus(); stand = "open"; if (omkeren) dicht();
   }

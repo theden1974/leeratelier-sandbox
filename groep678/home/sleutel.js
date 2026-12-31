@@ -832,23 +832,27 @@ void main(){
   const filmM = pas(FILM_F, { uP3: { value: p3 ? 1 : 0 }, uBeeld: { value: null }, uZacht: { value: null }, uStraal: { value: null }, uGloedA: { value: null }, uGloedB: { value: null }, uMaat: { value: new THREE.Vector2(1, 1) },
     uT: U.uT, uP: U.uP, uN: U.uN, uAuto: U.uAuto, uAll: U.uAll, uCover: U.uCover, uOog: straalM.uniforms.uOog, uInvP: straalM.uniforms.uInvP, uCamW: straalM.uniforms.uCamW, uBelicht: { value: 1 }, uVol: { value: 1 }, uGloed: { value: 0.5 }, uFocus: { value: 11 }, uLift: v(), uMaal: v(),
     uGlas: { value: new THREE.Vector4() }, uGlasV: v(), uVinger: { value: new THREE.Vector4() }, uGolf: { value: new THREE.Vector4(0, 0, 9, 0) }, uLicht: { value: Array.from({ length: 5 }, () => new THREE.Vector4()) }, uAv: v(), uDiep: v(), uVorm: { value: new THREE.Vector4() }, uZonN: v(), uZonS: { value: new THREE.Vector2(0, 1) }, uKern: { value: 1 } });
-  if (plek_) { filmM.fragmentShader = plek_.film; Object.assign(filmM.uniforms, plek_.uniforms); }
+  /* een open plek met avatars: het bos en de avatars hebben elk hun eigen scherpte. netM tekent de avatars op de scherpte van het scherm, over het bos (filmM) en onder de bloemen die ervoor staan (voorM) */
+  let voorM = null, netM = null;
+  if (plek_) { filmM.fragmentShader = plek_.film.bos; Object.assign(filmM.uniforms, plek_.uniforms, { uBos: { value: null }, uVoor: { value: null } }); [voorM, netM] = ["voor", "net"].map(n => { const m = pas(plek_.film[n], {}); m.uniforms = filmM.uniforms; return m; }); }
   const doe = (mat, doel) => { vMesh.material = mat; renderer.setRenderTarget(doel); renderer.render(vScene, vCam); };
   const vervaag = (bron, a, b, stap = 1) => { blurM.uniforms.uBron.value = bron; blurM.uniforms.uStap.value.set(stap / a.width, 0); doe(blurM, a); blurM.uniforms.uBron.value = a.texture; blurM.uniforms.uStap.value.set(0, stap / b.height); doe(blurM, b); };
 
   let schaal = 1, traag = 0, telt = 0; // een open plek is scherp; haalt het apparaat dat niet, dan gaat hij stap voor stap terug
-  let breed = true, horY = 3.85, W = 1, H = 1;
+  let breed = true, horY = 3.85, W = 1, H = 1, NW = 0, NH = 0; // N: het net, het doek zelf
   function maat() {
     const cw = host.clientWidth, ch = host.clientHeight; if (!cw || !ch) return;
     const max = plek_ ? (klein ? 2.2e6 : 5e6) : klein ? 0.9e6 : 1.6e6, dpr = Math.min((window.devicePixelRatio || 1) * schaal, plek_ ? 2 : 1.6, Math.sqrt(max / (cw * ch)));
     const w = Math.max(2, Math.round(cw * dpr)), h = Math.max(2, Math.round(ch * dpr));
+    const n = plek_ ? Math.min(window.devicePixelRatio || 1, 3) : 0, nw = plek_ ? Math.round(cw * n) : w, nh = plek_ ? Math.round(ch * n) : h;
+    if (nw !== NW || nh !== NH) { NW = nw; NH = nh; renderer.setSize(nw, nh, false); }
     if (T && w === W && h === H) return; W = w; H = h;
-    renderer.setSize(w, h, false); cam.aspect = w / h; breed = w / h > 1.25;
+    cam.aspect = w / h; breed = w / h > 1.25;
     cam.fov = plek_ ? plek_.hoek(breed) : breed ? 50 : Math.min(80, 2 * Math.atan(Math.tan(27 * Math.PI / 180) / cam.aspect) * 180 / Math.PI); cam.updateProjectionMatrix();
     horY = (1 - 2 * 0.382) * Math.tan(cam.fov * Math.PI / 360) * 22.5;
     if (T) Object.values(T).forEach(t => t.dispose());
     const hw = Math.ceil(w / 2), hh = Math.ceil(h / 2), qw = Math.ceil(w / 4), qh = Math.ceil(h / 4), ew = Math.ceil(w / 8), eh = Math.ceil(h / 8);
-    T = { beeld: rt(w, h, { depthBuffer: true, samples: 4 }), straal: rt(hw, hh), zA: rt(hw, hh), zB: rt(hw, hh), hA: rt(qw, qh), gA: rt(qw, qh), gB: rt(qw, qh), eA: rt(ew, eh), eB: rt(ew, eh) };
+    T = { beeld: rt(w, h, { depthBuffer: true, samples: 4 }), straal: rt(hw, hh), zA: rt(hw, hh), zB: rt(hw, hh), hA: rt(qw, qh), gA: rt(qw, qh), gB: rt(qw, qh), eA: rt(ew, eh), eB: rt(ew, eh), ...(plek_ && { film: rt(w, h), voor: rt(w, h) }) };
     filmM.uniforms.uMaat.value.set(w, h); stofU.uPx.value = h / (2 * Math.tan(cam.fov * Math.PI / 360));
   }
 
@@ -930,7 +934,8 @@ void main(){
     vervaag(T.gB.texture, T.eA, T.eB, 1.6);
     const f = filmM.uniforms; f.uBeeld.value = T.beeld.texture; f.uZacht.value = T.zB.texture; f.uStraal.value = T.straal.texture; f.uGloedA.value = T.gB.texture; f.uGloedB.value = T.eB.texture;
     vlot = !!(opties.glas && opties.glas(f, cv, W, H, cam));
-    doe(filmM, null);
+    if (!plek_) return doe(filmM, null);
+    doe(filmM, T.film); doe(voorM, T.voor); f.uBos.value = T.film.texture; f.uVoor.value = T.voor.texture; f.uMaat.value.set(NW, NH); plek_.schaal(f, NW / W); doe(netM, null); f.uMaat.value.set(W, H);
   }
 
   let t0 = performance.now(), aan = false, zicht = true, bezig = 0;

@@ -3,23 +3,23 @@
    Eén tekenaar (WebGL, buiten beeld) maakt alle figuren; elke av-schijf houdt zijn eigen beeld vast. */
 
 /* vak: plaats in avatars-groot.webp. hoog: hoogte bij 512 breed. maat: halve breedte en laag: hoeveel lager, in stralen.
-   heel: de hele avatar in avatars-heel.webp: vak, breedte, hoogte, en hoe het grote portret erop past (maat, x, y). nek: draaipunt van het hoofd in het lijf, en hoe zacht de overgang is.
+   heel: de hele avatar in avatars-staand.webp: vak, breedte, hoogte, en hoe het grote portret erop past (maat, x, y). nek: draaipunt van het hoofd in het lijf, en hoe zacht de overgang is.
    gezicht, in beeldpunten van het portret: ogen (midden x, y, halve breedte, halve hoogte, helling; het eerste oog knipoogt), mondhoeken (x, y, hoeveel) en de wang */
 export const AVATARS = {
   uil: { naam: "Uil", licht: "#aecbff", diep: "#2f5fb3", vak: 0, hoog: 618, maat: .88, laag: .06, heel: [0, 325, 607, .475, 40.25, -4.65], nek: [160, 168, 34],
     ogen: [[216, 185, 45, 35, 0], [384, 184.5, 34, 36, 0]], mond: [[262, 256, 0], [352, 256, 0]], wang: [205, 250],
-    film: { heel: { src: "beeld/uil-film-heel.webp", n: 72, kol: 12, rij: 6, vak: [-15.02, -22.91, 355.04, 664.26] }, dicht: { src: "beeld/uil-film-dichtbij.webp", n: 61, kol: 11, rij: 6, vak: [-.1097, -.1007, 1.2572, 1.3057] } } },
+    film: { heel: { src: "beeld/uil-film-heel.mp4", n: 72, kol: 1, rij: 2, vak: [-15.02, -22.91, 355.04, 664.26] }, dicht: { src: "beeld/uil-film-dichtbij.webp", n: 61, kol: 11, rij: 6, vak: [-.1097, -.1007, 1.2572, 1.3057] } } },
   otter: { naam: "Otter", licht: "#6ff0e6", diep: "#0f8a96", vak: 1, hoog: 641, maat: .92, laag: .10, heel: [1, 260, 616, .445, .05, -6.32], nek: [100, 160, 26],
     ogen: [[161, 186, 28.5, 26, 0], [329, 165, 31.5, 27, 0]], mond: [[158, 262, 1], [343, 246, .6]], wang: [160, 235],
-    film: { heel: { src: "beeld/otter-film-heel.webp", n: 72, kol: 12, rij: 6, vak: [-26.91, -40.68, 313.81, 691.54] }, dicht: { src: "beeld/otter-film-dichtbij.webp", n: 61, kol: 11, rij: 6, vak: [-.1097, -.1007, 1.2194, 1.3516] } } },
+    film: { heel: { src: "beeld/otter-film-heel.mp4", n: 72, kol: 1, rij: 2, vak: [-26.91, -40.68, 313.81, 691.54] }, dicht: { src: "beeld/otter-film-dichtbij.webp", n: 61, kol: 11, rij: 6, vak: [-.1097, -.1007, 1.2194, 1.3516] } } },
   maker: { naam: "Maker", licht: "#ff9ccd", diep: "#c12f78", vak: 3, hoog: 562, maat: 1, laag: .05, heel: [3, 238, 676, .338, 32.99, 0], nek: [123, 122, 20],
     ogen: [[196, 225.5, 31, 17, 0], [306, 205, 27, 18, -.15]], mond: [[220, 303, 1], [311, 282, .7]], wang: [185, 268],
     /* haar filmpjes (Grok, losgesneden met proef/snij.py): beelden, kolommen, rijen, en het vak op het lijf (heel) of op het portret (dichtbij, in breedten) */
-    film: { heel: { src: "beeld/maker-film-heel.webp", n: 72, kol: 11, rij: 7, vak: [-27.4, -16.6, 280.6, 446.4] }, dicht: { src: "beeld/maker-film-dichtbij.webp", n: 59, kol: 11, rij: 6, vak: [-.08, -.10, 1.16, 1.197] } } },
+    film: { heel: { src: "beeld/maker-film-heel.mp4", n: 72, kol: 1, rij: 2, vak: [-27.4, -16.6, 280.6, 446.4] }, dicht: { src: "beeld/maker-film-dichtbij.webp", n: 59, kol: 11, rij: 6, vak: [-.08, -.10, 1.16, 1.197] } } },
   /* de Surfer; de sleutel blijft skater, want die staat in de opslag van de app */
   skater: { naam: "Surfer", licht: "#d3b8ff", diep: "#6b3fa0", vak: 2, hoog: 585, maat: 1, laag: .08, heel: [2, 320, 676, .3397, -2.54, 0], nek: [84, 128, 20],
     ogen: [[234, 270, 26, 16, -.12], [332, 245, 23, 15, -.2]], mond: [[260, 344, .8], [349, 321, 1]], wang: [225, 312],
-    film: { heel: { src: "beeld/surfer-film-heel.webp", n: 73, kol: 11, rij: 7, vak: [-8.29, -16.58, 336.72, 471.92] }, dicht: { src: "beeld/surfer-film-dichtbij.webp", n: 61, kol: 11, rij: 6, vak: [-.0994, -.2007, 1.1005, 1.3414] } } }
+    film: { heel: { src: "beeld/surfer-film-heel.mp4", n: 73, kol: 1, rij: 2, vak: [-8.29, -16.58, 336.72, 471.92] }, dicht: { src: "beeld/surfer-film-dichtbij.webp", n: 61, kol: 11, rij: 6, vak: [-.0994, -.2007, 1.1005, 1.3414] } } }
 };
 const rustig = matchMedia("(prefers-reduced-motion:reduce)").matches;
 
@@ -83,7 +83,7 @@ void main(){
     vec2 m = p - vec2(0.5, hp - 0.5); float r = m.y < 0.0 ? smoothstep(0.0, 0.03, min(p.x, 1.0 - p.x)) : smoothstep(0.475, 0.40, length(m));
     c = mix(c, v, r * smoothstep(0.0, 0.02, p.y));
   }
-  if (uFa.w > 0.0) { vec2 t = ((uFs < 1.5 ? b : p) - uFv.xy) / uFv.zw; if (t.x > 0.004 && t.x < 0.996 && t.y > 0.003 && t.y < 0.997) { vec4 v = textureLod(uFilm, (vec2(mod(uFa.z, uFa.x), floor(uFa.z / uFa.x)) + t) / uFa.xy, uFs < 1.5 ? 0.0 : uLod.x); c = mix(c, v, uFa.w * smoothstep(0.995, 0.96, t.y)); } }
+  if (uFa.w > 0.0) { vec2 t = ((uFs < 1.5 ? b : p) - uFv.xy) / uFv.zw; if (t.x > 0.004 && t.x < 0.996 && t.y > 0.003 && t.y < 0.997) { vec4 v = textureLod(uFilm, (vec2(mod(uFa.z, uFa.x), floor(uFa.z / uFa.x)) + t) / uFa.xy, uFs < 1.5 ? 0.0 : uLod.x); if (uFs < 1.5) v = vec4(min(v.rgb, vec3(1.0)), textureLod(uFilm, vec2(t.x, 0.5 + t.y * 0.5), 0.0).r), v.rgb = min(v.rgb, v.a); c = mix(c, v, uFa.w * smoothstep(0.995, 0.96, t.y)); } }
   // in de ring: onder binnen de kom, het hoofd erbovenuit. uOpen: hoe ver het lijf er nog buiten mag
   vec2 q = (f - uSchijf.xy) / uSchijf.z; float aa = 1.3 / uSchijf.z, mag = mix(${RING}, 2.6, smoothstep(0.02, 0.45, -q.y)) + uOpen;
   float rand = aa + 0.30 * min(uOpen, 1.0); uit = c * smoothstep(rand, -rand, length(q) - mag) * smoothstep(rand, -rand, abs(q.x) - 1.2 - uOpen);   // boven de ring blijft alleen het hoofd, niet wat ernaast staat
@@ -100,15 +100,21 @@ function start() {
   } catch (e) { console.warn("avatar", e); }
   return gl;
 }
-const KOP = "beeld/avatars-groot.webp", LIJF = "beeld/avatars-heel.webp";
+const KOP = "beeld/avatars-groot.webp", LIJF = "beeld/avatars-staand.webp";
+/* het hele figuur is een echt filmpje: boven de kleur, eronder de dekking (proef/snij.py). Speelt het toestel het niet af, bijvoorbeeld bij weinig stroom, dan blijft hij staan en ademt hij */
+function video(src) {
+  const v = document.createElement("video"); v.muted = v.playsInline = true; v.preload = "auto"; const o = { v, t: null };
+  o.af = fetch(new URL(src, import.meta.url)).then(r => r.ok ? r.blob() : Promise.reject(r.status)).then(b => new Promise((ja, nee) => { v.onerror = nee; v.src = o.url = URL.createObjectURL(b); /* een iPhone laadt pas beeld als je afspeelt: even aanzetten en terug naar het begin */ v.play().then(() => { v.pause(); v.currentTime = 0; ja(); }, () => { if (v.readyState > 3) ja(); else { v.oncanplaythrough = ja; v.load(); } }); })).then(() => { o.klaar = true; }, e => { console.warn("filmpje", e); }); return o;
+}
 function haal(src, scherp) { // een beeld, en als er een tekenaar is ook als textuur
+  if (src.endsWith(".mp4")) return beelden[src] ||= video(src);
   const b = beelden[src] ||= (() => { const i = new Image(); i.src = new URL(src, import.meta.url).href; const o = { i, t: null, af: i.decode().then(() => { o.klaar = true; }, () => {}) }; return o; })();
   if (b.klaar && !b.t && start()) { b.t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, b.t); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, b.i); if (!scherp) gl.generateMipmap(gl.TEXTURE_2D);
     for (const [n, w] of [[gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE], [gl.TEXTURE_MIN_FILTER, scherp ? gl.LINEAR : gl.LINEAR_MIPMAP_LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR]]) gl.texParameteri(gl.TEXTURE_2D, n, w); }
   return b;
 }
 export const klaarVoor = (wie, heel) => Promise.all([KOP, LIJF, ...(heel && !rustig && AVATARS[wie].film ? [AVATARS[wie].film.heel.src] : [])].map(s => haal(s, s.includes("film-heel")).af));
-const weg = src => { const b = beelden[src]; if (b?.t) gl.deleteTexture(b.t); delete beelden[src]; }; // het grote filmpje is alleen voor de opening
+const weg = src => { const b = beelden[src]; if (b?.t) gl.deleteTexture(b.t); if (b?.v) { b.v.pause(); b.v.removeAttribute("src"); URL.revokeObjectURL(b.url); } delete beelden[src]; }; // het grote filmpje is alleen voor de opening
 
 /* tekent een figuur in ctx. R: straal van de schijf, mx en my: haar midden, alles in beeldpunten van het canvas */
 function teken(ctx, B, H, a, wie, R, mx, my, h, open, film) {
@@ -119,8 +125,12 @@ function teken(ctx, B, H, a, wie, R, mx, my, h, open, film) {
   const g = gl, u = plek, z = a.g ||= gezichtVan(a); g.viewport(0, 0, B, H); g.enable(g.SCISSOR_TEST); g.scissor(0, 0, B, H); g.clearColor(0, 0, 0, 0); g.clear(g.COLOR_BUFFER_BIT);
   g.activeTexture(g.TEXTURE0); g.bindTexture(g.TEXTURE_2D, l.t); g.uniform1i(u.uLijf, 0); g.activeTexture(g.TEXTURE1); g.bindTexture(g.TEXTURE_2D, p.t); g.uniform1i(u.uPortret, 1);
   g.uniform2f(u.uMaat, B, H); g.uniform4f(u.uNaar, q.x, q.y, q.schaal, 0); g.uniform4f(u.uVak, vak, b, hoog, 0); g.uniform4f(u.uOp, s, ox, oy, a.hoog); g.uniform4f(u.uKop, ...a.nek, a.vak); g.uniform4f(u.uPose, h.hoek, h.kin, 0, h.hup); g.uniform4f(u.uGez, h.knip, h.oog, h.leun, h.plat);
-  g.uniform4f(u.uO0, ...z.ogen[0]); g.uniform4f(u.uO1, ...z.ogen[1]); g.uniform2f(u.uHel, ...z.hel); g.uniform3f(u.uM0, ...z.mond[0]); g.uniform3f(u.uM1, ...z.mond[1]); g.uniform2f(u.uWang, ...z.wang); g.uniform3f(u.uSchijf, mx, my, R); g.uniform1f(u.uOpen, open); g.uniform2f(u.uLod, Math.max(0, .485 - Math.log2(q.schaal) - .3), Math.max(0, Math.log2(1 / (s * q.schaal)) - .3));
-  if (f?.t) { g.activeTexture(g.TEXTURE2); g.bindTexture(g.TEXTURE_2D, f.t); g.uniform1i(u.uFilm, 2); g.uniform4f(u.uFv, ...film.vak); g.uniform4f(u.uFa, film.kol, film.rij, film.beeld, film.mate); g.uniform1f(u.uFs, film.heel ? 1 : 2); g.uniform2f(u.uLod, Math.max(0, .485 - Math.log2(q.schaal) - .3), 0); } else { g.uniform1i(u.uFilm, 1); g.uniform4f(u.uFa, 1, 1, 0, 0); }
+  g.uniform4f(u.uO0, ...z.ogen[0]); g.uniform4f(u.uO1, ...z.ogen[1]); g.uniform2f(u.uHel, ...z.hel); g.uniform3f(u.uM0, ...z.mond[0]); g.uniform3f(u.uM1, ...z.mond[1]); g.uniform2f(u.uWang, ...z.wang); g.uniform3f(u.uSchijf, mx, my, R); g.uniform1f(u.uOpen, open); g.uniform2f(u.uLod, Math.max(0, .678 - Math.log2(q.schaal) - .3), Math.max(0, Math.log2(1 / (s * q.schaal)) - .3));
+  if (f?.v && !f.v.paused && f.v.readyState > 1) { // het beeld van nu
+    g.activeTexture(g.TEXTURE2); if (!f.t) { f.t = g.createTexture(); g.bindTexture(g.TEXTURE_2D, f.t); for (const [n, w] of [[g.TEXTURE_WRAP_S, g.CLAMP_TO_EDGE], [g.TEXTURE_WRAP_T, g.CLAMP_TO_EDGE], [g.TEXTURE_MIN_FILTER, g.LINEAR], [g.TEXTURE_MAG_FILTER, g.LINEAR]]) g.texParameteri(g.TEXTURE_2D, n, w); }
+    g.bindTexture(g.TEXTURE_2D, f.t); g.pixelStorei(g.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); g.texImage2D(g.TEXTURE_2D, 0, g.RGBA, g.RGBA, g.UNSIGNED_BYTE, f.v); g.pixelStorei(g.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+  }
+  if (f?.t) { g.activeTexture(g.TEXTURE2); g.bindTexture(g.TEXTURE_2D, f.t); g.uniform1i(u.uFilm, 2); g.uniform4f(u.uFv, ...film.vak); g.uniform4f(u.uFa, film.kol, film.rij, f.v ? 0 : film.beeld, film.mate); g.uniform1f(u.uFs, film.heel ? 1 : 2); g.uniform2f(u.uLod, Math.max(0, .678 - Math.log2(q.schaal) - .3), 0); } else { g.uniform1i(u.uFilm, 1); g.uniform4f(u.uFa, 1, 1, 0, 0); }
   g.drawArrays(g.TRIANGLES, 0, 3); ctx.drawImage(vlak, 0, vlak.height - H, B, H, 0, 0, B, H); return true;
 }
 
@@ -137,7 +147,7 @@ class Schijf extends HTMLElement {
   druk(nu) { return !!this.vlucht || nu - this.t0 < this.duur * 1000; }
   get duur() { return this.a ? duurVan(this.getAttribute("wie"), this.open > 0) : DUUR; }
   /* zijn eigen gebaar: het filmpje als hij dat heeft (zodra het binnen is) */
-  leef(wacht = 0) { if (rustig || performance.now() - this.t0 <= this.duur * 1000) return; const f = this.a.film?.[this.open > 0 ? "heel" : "dicht"], ga = () => { if (performance.now() - this.t0 > this.duur * 1000) this.t0 = performance.now() + wacht; }; if (f) haal(f.src, this.open > 0).af.then(ga); else ga(); }
+  leef(wacht = 0) { if (rustig || performance.now() - this.t0 <= this.duur * 1000) return; const f = this.a.film?.[this.open > 0 ? "heel" : "dicht"], ga = () => { if (performance.now() - this.t0 > this.duur * 1000) { this.t0 = performance.now() + wacht; const v = f && beelden[f.src]?.v; if (v) setTimeout(() => { v.currentTime = 0; v.play().catch(() => {}); }, wacht); } }; if (f) haal(f.src, this.open > 0).af.then(ga); else ga(); }
   /* neemt de houding van een ander over: zo zie je niet dat er een tweede beeld is */
   neem(e) { for (const k of ["f", "t0", "k0", "open"]) this[k] = e[k]; this.klaar = false; this.beeld(performance.now()); }
   /* heel, met zijn voeten onderaan het vak r (links, boven, hoogte op het scherm) */

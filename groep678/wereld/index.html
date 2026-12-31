@@ -539,7 +539,7 @@ const KNOP = document.getElementById("geluid"), SVG_AAN = '<svg viewBox="0 0 24 
 try { const v = localStorage.getItem("wereld-geluid"); if (v != null) geluidMag = v === "1"; } catch(e){}   // de eigen keuze in de wereld gaat voor
 function toonKnop(){ KNOP.innerHTML = geluidMag ? SVG_AAN : SVG_UIT; KNOP.setAttribute("aria-pressed", String(geluidMag)); KNOP.setAttribute("aria-label", geluidMag ? "Geluid uit" : "Geluid aan"); }
 KNOP.addEventListener("click", () => { geluidMag = !geluidMag; try { localStorage.setItem("wereld-geluid", geluidMag ? "1" : "0"); } catch(e){} if (geluidMag){ geluidAan(); if (AC) AC.resume(); } else if (AC) AC.suspend(); toonKnop(); });
-toonKnop(); laadModel(); if (!ZONDER) PERSONAGES.forEach(laadPersonage);
+toonKnop(); let figuur = false; laadModel().finally(() => { figuur = true; if (!ZONDER) PERSONAGES.forEach(laadPersonage); });   // eerst wie je bent; een personage groeit daarna vanzelf in beeld
 // het raam naar de tuin op Home (R-tuin-25): een beeld van de tuin zoals hij nu staat; de app bewaart het op het apparaat als je de tuin verlaat
 window.__opname = (breed = 480) => { const toen = uurVast; try { uurVast = 13; klok(); R.render(scene, cam);   // altijd in daglicht: het raam op Home geeft de foto het licht van het moment (R-groet)
   const c = document.createElement("canvas"), h = Math.round(breed * canvas.height / canvas.width); c.width = breed; c.height = h;
@@ -547,6 +547,7 @@ window.__opname = (breed = 480) => { const toen = uurVast; try { uurVast = 13; k
 maat(); klok(); zet(); loop = STIL ? doelLoop : Math.max(0, doelLoop - 14); requestAnimationFrame(lus);
 // voor de studiepagina: wacht tot alle beelden er zijn, laat het beeld even rusten, en geef het terug
 let geladen = false; THREE.DefaultLoadingManager.onLoad = () => { geladen = true; };
+window.__staat = () => geladen && figuur && beelden > 2;   // de tuin is getekend met al zijn beelden: dan pas gaat Home open
 window.__render = async (kwal) => { const t0 = performance.now(); while (!geladen && performance.now() - t0 < 15000) await new Promise(x => setTimeout(x, 100)); const b0 = beelden; while (beelden < b0 + 8) await new Promise(x => setTimeout(x, 30)); return canvas.toDataURL("image/jpeg", kwal || .84); };
 window.__regels = {zaad: ZAAD, ...REGELS};
 </script>

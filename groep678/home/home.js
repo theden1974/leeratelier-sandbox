@@ -229,7 +229,7 @@ const scherm = async welkom => {
   main.classList.toggle("welkom", welkom); main.classList.toggle("vliegt", !welkom);
   for (const e of [start, raam, $("#instel")]) e.inert = welkom;
   $("#welkom").inert = !welkom;
-  if (welkom) { sta(); wacht = setTimeout(() => scherm(false), ik.a.film ? 4700 : 3200); ik.leef(ik.a.film ? 150 : 500); /* de opening duurt zo lang als zijn filmpje */ const g = $("#groet"); g.classList.remove("nieuw"); void g.offsetWidth; g.classList.add("nieuw"); return; }
+  if (welkom) { setTimeout(gang.laad, 700); /* de oefening komt al tijdens de begroeting binnen */ sta(); wacht = setTimeout(() => scherm(false), ik.a.film ? 4700 : 3200); ik.leef(ik.a.film ? 150 : 500); /* de opening duurt zo lang als zijn filmpje */ const g = $("#groet"); g.classList.remove("nieuw"); void g.offsetWidth; g.classList.add("nieuw"); return; }
   haal(); await ik.land(); main.classList.remove("vliegt");
 };
 $("#welkom").onclick = e => { e.stopPropagation(); scherm(false); };
@@ -252,7 +252,7 @@ const speel = f => {
 diep = maakDiep({ letters, speel, zin: zinVan, soort: () => S.soort, leef,
   wie: () => `<av-schijf class="wie" wie="${S.wie}" aria-hidden="true"></av-schijf>`, KOMT, ZACHT, SCHUIF, VAL, HIER, vanaf, rustig, TERUG, ga: (knop, opdracht, eigen) => gang.open(knop, eigen ? jouw(opdracht.id).opdracht : opdracht) });
 /* de filmpjes (samen 1 MB) komen pas na de opening binnen, zodat het bos en de avatar voorgaan */
-const haal = () => { setTimeout(gang.laad, 1500); for (const f of document.querySelectorAll(".film:not([style*=url])")) { const b = new Image(); b.src = f.dataset.beeld; b.decode().then(() => { f.style.backgroundImage = `url(${f.dataset.beeld})`; }, () => {}); } };
+const haal = async () => { await new Promise(k => setTimeout(k, 300)); await gang.laad(); /* de oefening gaat voor */ for (const f of document.querySelectorAll(".film:not([style*=url])")) { const b = new Image(); b.src = f.dataset.beeld; b.decode().then(() => { f.style.backgroundImage = `url(${f.dataset.beeld})`; }, () => {}); } };
 for (const f of document.querySelectorAll(".film")) for (const wat of ["pointerenter", "pointerdown", "focus"]) f.closest(".keus").addEventListener(wat, () => speel(f));
 
 /* het licht op een vlak volgt de aanwijzer */
@@ -262,7 +262,7 @@ addEventListener("pointermove", e => {
 }, { passive: true });
 
 /* ---------- begin ---------- */
-const inst = maakInst({ S, main, bos, vinger, rustig, letters, vanaf, ZACHT, TERUG, kies: wie => { S.wie = wie; if (!vraag.has("wb")) try { localStorage.setItem(PROFIEL, JSON.stringify({ avatar: wie })); } catch (e) { /* dan geldt hij alleen nu */ } toon(); } });
+const inst = maakInst({ S, main, bos, vinger, rustig, letters, vanaf, ZACHT, TERUG, kies: wie => { S.wie = wie; if (!vraag.has("wb")) try { localStorage.setItem(PROFIEL, JSON.stringify({ avatar: wie })); } catch (e) { /* dan geldt hij alleen nu */ } toon(); gang.laad(); } });
 window.__stel = (k, w) => { S[k] = w; if (k === "wat") S.stap = stapVan(TRAININGEN[w]); toon(); }; window.__stel.T = TRAININGEN; // voor de toetsen
 maakDieren({ raam, wei: $("#wei"), lucht: $("#lucht"), bos, rustig, verberg: () => !!gekozen || inst.open || gang.stand !== "dicht" });
 addEventListener("resize", () => { passen(); if (open) { wis(); maak(gekozen); for (const a of film) a.finish(); klaar(); diep.schik(gekozen); } });

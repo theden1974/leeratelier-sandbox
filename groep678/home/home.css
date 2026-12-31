@@ -196,6 +196,11 @@ main.stil #blok {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
+/* het licht in de hoek van het blok hoort bij Home. Tijdens het laden kwam het door het donker heen, als een lichte ronde vlek (eigenaar, 30-12 en 31-12) */
+main.welkom #blok::after,
+main.stil #blok::after {
+  display: none;
+}
 main.stil #ikke {
   opacity: 0;
 }
@@ -1195,12 +1200,13 @@ h1,
 .gang-wie canvas {
   transform-origin: 50% 86%;
 }
-.gang-wie.wacht {
-  animation: adem 1.6s ease-in-out infinite;
+/* de vraag wordt klaargezet: de knop licht zacht op, meer niet (gang.js) */
+.laadt {
+  animation: oplicht 1.4s ease-in-out infinite;
 }
-@keyframes adem {
+@keyframes oplicht {
   50% {
-    transform: scale(1.06);
+    filter: brightness(1.18);
   }
 }
 #gang iframe {
