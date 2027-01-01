@@ -81,7 +81,20 @@ const meteen = location.hash.includes("home"); if (meteen) { main.classList.add(
 const vraag = new URLSearchParams(location.search), PROFIEL = "philearn-sandbox678-profiel", bewaard = () => { try { return JSON.parse(localStorage.getItem(PROFIEL))?.avatar; } catch (e) { return null; } };
 const wieVan = vraag.get("wie") || bewaard(); // de avatar kies je een keer; daarna pas je hem aan bij instellingen
 if (!wieVan && !vraag.has("wb")) location.replace("kies.html" + location.search + location.hash);
-const S = { wie: AVATAR[wieVan] ? wieVan : "maker", moment: vast || (bos ? bos.naam : "avond"), dag: dagVan(new Date()), wat: (nr + 1) % TRAININGEN.length, stap: 0, open: false, nr, soort: "rijzen" };
+/* welke training past nu? Dezelfde volgorde als binnen een training (kennis/00_principes.md, eigenaar 01-01): wat wegzakt of hapert weegt het zwaarst, dan wat nog nooit gedaan is, dan de rest;
+   en hoe langer iets niet langskwam, hoe eerder. Wat net geoefend is, komt niet meteen weer. Gelijk? Dan wisselt het per bezoek. */
+function standVan(T) { try { const k = "philearn-sandbox678-" + T.id; return JSON.parse(window.__wb && vraag.has("wb") ? window.__wb.doos(vraag.get("wb"))[k] : localStorage.getItem(k)) || {}; } catch (e) { return {}; } }
+function watPast(nr) {
+  const d = new Date(), dag = Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5), TAAL_REKENEN = ["rekenmuur", "tafels", "spelling-een-of-twee", "werkwoorden", "zinnen"];
+  const kies = groepen => { // groepen: lijsten van trainingen; de werelddelen zijn samen een onderwerp
+    const n = groepen.length, D = groepen.map(g => g.map(standVan)), laatst = D.map(g => g.map(x => x.lastPlayed || "").sort().pop());
+    const punten = D.map((g, i) => { if (!laatst[i]) return 2 * n; const s = g.flatMap(x => Object.values(x.stones || {})).filter(s => s.n);
+      const toe = s.some(s => s.due == null || s.due <= dag || (s.hist || []).filter(x => !x).length > 1); return (toe ? 4 : 1) * laatst.filter(x => x > laatst[i]).length; });
+    return groepen[punten.map((p, i) => [p, (i - nr + n * 1e4) % n, i]).sort((a, b) => b[0] - a[0] || a[1] - b[1])[0][2]]; };
+  const wereld = TRAININGEN.filter(T => !TAAL_REKENEN.includes(T.id)), deel = kies([...TRAININGEN.filter(T => TAAL_REKENEN.includes(T.id)).map(T => [T]), wereld]);
+  return TRAININGEN.indexOf(deel.length > 1 ? kies(deel.map(T => [T]))[0] : deel[0]);
+}
+const S = { wie: AVATAR[wieVan] ? wieVan : "maker", moment: vast || (bos ? bos.naam : "avond"), dag: dagVan(new Date()), wat: watPast(nr), stap: 0, open: false, nr, soort: "rijzen" };
 
 klaarVoorGlas = true;
 
